@@ -8,13 +8,20 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 )
 
-// Pulumi uses the logical name as the base of an auto-generated statement ID.
-func newLambdaPermission(ctx *pulumi.Context, previousName string, args *lambda.PermissionArgs, opts ...pulumi.ResourceOption) (*lambda.Permission, error) {
-	name := strings.ReplaceAll(previousName, ".", "-")
+func newDemoAPIPermission(ctx *pulumi.Context, base, action string, args *lambda.PermissionArgs, opts ...pulumi.ResourceOption) (*lambda.Permission, error) {
+	logical := base + "-demo-" + action + "-permission"
+	if action == "start" {
+		// Start adopts the old API Lambda, so its existing grant can follow it.
+		logical = base + "-demo-permission-start"
+		opts = append(append([]pulumi.ResourceOption{}, opts...), pulumi.Aliases([]pulumi.Alias{{Name: pulumi.String(logical)}}))
+	}
+	name := strings.ReplaceAll(logical, ".", "-")
 	if err := awsnames.ValidateLambdaStatementID(name); err != nil {
 		return nil, err
 	}
-	return lambda.NewPermission(ctx, name, args, append(opts, pulumi.Aliases([]pulumi.Alias{
-		{Name: pulumi.String(previousName)},
-	}))...)
+	if action != "start" {
+		// The old confirm/status grants belong to the shared API Lambda.
+		args.StatementId = pulumi.String(name)
+	}
+	return lambda.NewPermission(ctx, name, args, opts...)
 }

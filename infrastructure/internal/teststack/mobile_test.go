@@ -36,8 +36,8 @@ func TestMobileDemoDomainAndAuthorization(t *testing.T) {
 			routes, records, mappings, authorizers := 0, 0, 0, 0
 			permissions := map[string]string{
 				"testhost-app-demo-permission-start":   "start",
-				"testhost-app-demo-permission-confirm": "confirm",
-				"testhost-app-demo-permission-status":  "status",
+				"testhost-app-demo-confirm-permission": "confirm",
+				"testhost-app-demo-status-permission":  "status",
 			}
 			for _, r := range m.rows {
 				switch r.TypeToken {
@@ -64,6 +64,11 @@ func TestMobileDemoDomainAndAuthorization(t *testing.T) {
 					if r.Inputs["authorizationType"].StringValue() != "JWT" || !strings.HasPrefix(r.Inputs["routeKey"].StringValue(), "POST /v1/verification/") {
 						t.Fatal("unexpected or unprotected route")
 					}
+					permission := "testhost-app-demo-" + action + "-permission"
+					if action == "start" {
+						permission = "testhost-app-demo-permission-start"
+					}
+					assertDependsOn(t, r, permission)
 				case "aws:lambda/permission:Permission":
 					if r.Inputs["principal"].StringValue() != "apigateway.amazonaws.com" {
 						continue
@@ -72,7 +77,7 @@ func TestMobileDemoDomainAndAuthorization(t *testing.T) {
 					if !ok {
 						t.Fatalf("unexpected API Gateway Lambda permission %q", r.Name)
 					}
-					assertLambdaPermission(t, r, r.Name, "apigateway.amazonaws.com", "arn:aws:execute-api:us-east-2:123456789012:demo/$default/POST/v1/verification/"+action)
+					assertAPIPermission(t, r, action)
 					delete(permissions, r.Name)
 				case "aws:apigatewayv2/apiMapping:ApiMapping":
 					mappings++

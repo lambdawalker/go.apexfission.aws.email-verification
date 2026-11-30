@@ -74,12 +74,9 @@ func newScheduledTask(ctx *pulumi.Context, name string, code pulumi.ArchiveInput
 			}
 			prior = append(prior, pulumi.Alias{Name: pulumi.String(previous)})
 		}
-		if aliases.Legacy != nil && (suffix == "" || suffix == "-target" || suffix == "-permission") {
+		if aliases.Legacy != nil && (suffix == "" || suffix == "-target") {
 			previous := aliases.Legacy.Prefix + "-worker" + suffix
 			prior = append(prior, pulumi.Alias{Name: pulumi.String(previous), Parent: aliases.Legacy.Parent})
-			if sanitized {
-				prior = append(prior, pulumi.Alias{Name: pulumi.String(strings.ReplaceAll(previous, ".", "-")), Parent: aliases.Legacy.Parent})
-			}
 		}
 		if len(prior) > 0 {
 			out = append(out, pulumi.Aliases(prior))
@@ -118,7 +115,10 @@ func newScheduledTask(ctx *pulumi.Context, name string, code pulumi.ArchiveInput
 	if err != nil {
 		return nil, err
 	}
-	permission, err := lambda.NewPermission(ctx, permissionName, &lambda.PermissionArgs{StatementId: pulumi.String(permissionName), Action: pulumi.String("lambda:InvokeFunction"), Function: function.Name, Principal: pulumi.String("events.amazonaws.com"), SourceArn: schedule.Arn}, options("-permission", true)...)
+	// Older stacks can have the adopted schedule without the adopted worker.
+	// A separate grant lets the plan create it and retire the legacy grant
+	// independently when the scheduled function changes.
+	permission, err := lambda.NewPermission(ctx, permissionName, &lambda.PermissionArgs{StatementId: pulumi.String(permissionName), Action: pulumi.String("lambda:InvokeFunction"), Function: function.Name, Principal: pulumi.String("events.amazonaws.com"), SourceArn: schedule.Arn}, opts...)
 	if err != nil {
 		return nil, err
 	}

@@ -122,18 +122,19 @@ func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host strin
 		if err := names.Validate(names.APIGatewayRoute, routeKey); err != nil {
 			return err
 		}
-		_, err = apigatewayv2.NewRoute(ctx, name+"-demo-"+action, &apigatewayv2.RouteArgs{
-			ApiId: api.ID(), RouteKey: pulumi.String(routeKey), AuthorizationType: pulumi.String("JWT"),
-			AuthorizerId: auth.ID(), Target: pulumi.Sprintf("integrations/%s", integration.ID()),
-		}, opts...)
-		if err != nil {
-			return err
-		}
-		_, err = newLambdaPermission(ctx, name+"-demo-permission-"+action, &lambda.PermissionArgs{
+		permission, err := newDemoAPIPermission(ctx, name, action, &lambda.PermissionArgs{
 			Action: pulumi.String("lambda:InvokeFunction"), Function: function.Name,
 			Principal: pulumi.String("apigateway.amazonaws.com"),
 			SourceArn: pulumi.Sprintf("%s/$default/POST%s", api.ExecutionArn, route),
 		}, opts...)
+		if err != nil {
+			return err
+		}
+		routeOptions := append(append([]pulumi.ResourceOption{}, opts...), pulumi.DependsOn([]pulumi.Resource{permission}))
+		_, err = apigatewayv2.NewRoute(ctx, name+"-demo-"+action, &apigatewayv2.RouteArgs{
+			ApiId: api.ID(), RouteKey: pulumi.String(routeKey), AuthorizationType: pulumi.String("JWT"),
+			AuthorizerId: auth.ID(), Target: pulumi.Sprintf("integrations/%s", integration.ID()),
+		}, routeOptions...)
 		if err != nil {
 			return err
 		}

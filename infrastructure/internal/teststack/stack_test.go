@@ -172,12 +172,16 @@ func TestIsolatedStackWiring(t *testing.T) {
 			if r.Inputs["function"].StringValue() != base+"-lambda" || r.Inputs["principal"].StringValue() != "events.amazonaws.com" {
 				t.Fatal("schedule not restricted to its task")
 			}
+			if r.Name == "verification-runtime-email-permission" && len(r.RegisterRPC.GetAliases()) != 0 {
+				t.Fatal("email must get its own permission even when the former worker schedule is adopted")
+			}
 		case "aws:cloudwatch/eventTarget:EventTarget":
 			schedules++
 			base := strings.TrimSuffix(r.Name, "-target")
 			if r.Inputs["input"].StringValue() != `{"action":"tick"}` || r.Inputs["arn"].StringValue() != "arn:aws:mock::123:"+strings.ReplaceAll(base, ".", "-")+"-lambda" {
 				t.Fatal("wrong task event")
 			}
+			assertDependsOn(t, r, strings.ReplaceAll(base, ".", "-")+"-permission")
 		case "aws:iam/rolePolicy:RolePolicy":
 			var doc struct {
 				Statement []struct {
@@ -230,18 +234,31 @@ func TestUnsafePolicyCannotProvision(t *testing.T) {
 	}
 }
 
-func assertLambdaPermission(t *testing.T, r pulumi.MockResourceArgs, name, principal, sourceARN string) {
+func assertDependsOn(t *testing.T, r pulumi.MockResourceArgs, name string) {
 	t.Helper()
-	if r.Name != name {
-		t.Fatalf("Lambda permission logical name = %q, want %q", r.Name, name)
+	for _, dependency := range r.RegisterRPC.GetDependencies() {
+		if strings.HasSuffix(dependency, "::"+name) {
+			return
+		}
 	}
+	t.Fatalf("%s must wait for %s", r.Name, name)
+}
+
+func assertAPIPermission(t *testing.T, r pulumi.MockResourceArgs, action string) {
+	t.Helper()
 	if r.Inputs["action"].StringValue() != "lambda:InvokeFunction" ||
-		r.Inputs["function"].StringValue() != "testhost-app-"+strings.TrimPrefix(name, "testhost-app-demo-permission-")+"-lambda" ||
-		r.Inputs["principal"].StringValue() != principal ||
-		r.Inputs["sourceArn"].StringValue() != sourceARN {
+		r.Inputs["function"].StringValue() != "testhost-app-"+action+"-lambda" ||
+		r.Inputs["principal"].StringValue() != "apigateway.amazonaws.com" ||
+		r.Inputs["sourceArn"].StringValue() != "arn:aws:execute-api:us-east-2:123456789012:demo/$default/POST/v1/verification/"+action {
 		t.Fatalf("incorrect invocation scope for %q", r.Name)
 	}
-	previousName := strings.Replace(name, "testhost-app-", "testhost.app-", 1)
+	if action != "start" {
+		if len(r.RegisterRPC.GetAliases()) != 0 || r.Inputs["statementId"].StringValue() != r.Name {
+			t.Fatalf("%s permission must have a new identity and statement ID", action)
+		}
+		return
+	}
+	const previousName = "testhost.app-demo-permission-start"
 	for _, alias := range r.RegisterRPC.GetAliases() {
 		if alias.GetSpec().GetName() == previousName {
 			return
