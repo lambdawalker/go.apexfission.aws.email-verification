@@ -4,7 +4,7 @@ go 1.25.0
 
 tool github.com/lambdawalker/go.infra.composer/deploycli/cmd/infra-deploy
 
-require github.com/lambdawalker/go.infra.composer v0.0.0-20261130063553-a97e872c08d7
+require github.com/lambdawalker/go.infra.composer v0.0.0-20261130070017-77cf99ebc9f8
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.36.3 // indirect
@@ -21,7 +21,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.33.17 // indirect
 	github.com/aws/smithy-go v1.22.2 // indirect
 	github.com/charmbracelet/x/term v0.2.1 // indirect
-	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261130064259-73d4541da70e // indirect
+	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261130070017-77cf99ebc9f8 // indirect
 	golang.org/x/sys v0.36.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
