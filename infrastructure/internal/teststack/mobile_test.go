@@ -50,7 +50,16 @@ func TestMobileDemoDomainAndAuthorization(t *testing.T) {
 					if r.Inputs["authorizerType"].StringValue() != "JWT" {
 						t.Fatal("not a JWT authorizer")
 					}
+				case "aws:apigatewayv2/integration:Integration":
+					action := strings.TrimPrefix(r.Name, "testhost.app-demo-invoke-")
+					if r.Inputs["integrationUri"].StringValue() != "invoke:testhost-app-"+action+"-lambda" {
+						t.Fatal("API integration reaches another operation")
+					}
 				case "aws:apigatewayv2/route:Route":
+					action := strings.TrimPrefix(r.Name, "testhost.app-demo-")
+					if r.Inputs["target"].StringValue() != "integrations/testhost.app-demo-invoke-"+action+"-id" {
+						t.Fatal("API route uses a shared integration")
+					}
 					routes++
 					if r.Inputs["authorizationType"].StringValue() != "JWT" || !strings.HasPrefix(r.Inputs["routeKey"].StringValue(), "POST /v1/verification/") {
 						t.Fatal("unexpected or unprotected route")

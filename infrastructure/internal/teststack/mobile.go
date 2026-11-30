@@ -62,7 +62,7 @@ func (s MobileSettings) hostname(stack string) (string, error) {
 	return host, nil
 }
 
-func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host string, function *lambda.Function, opts []pulumi.ResourceOption) error {
+func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host string, functions map[string]*lambda.Function, opts []pulumi.ResourceOption) error {
 	pool, err := awsnames.NewAutoNamed(ctx, names.CognitoUserPool, cognito.NewUserPool, name+"-demo-users", &cognito.UserPoolArgs{
 		AdminCreateUserConfig: &cognito.UserPoolAdminCreateUserConfigArgs{AllowAdminCreateUserOnly: pulumi.Bool(true)},
 	}, opts...)
@@ -107,14 +107,16 @@ func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host strin
 	if err != nil {
 		return err
 	}
-	integration, err := apigatewayv2.NewIntegration(ctx, name+"-demo-invoke", &apigatewayv2.IntegrationArgs{
-		ApiId: api.ID(), IntegrationType: pulumi.String("AWS_PROXY"),
-		IntegrationUri: function.InvokeArn, PayloadFormatVersion: pulumi.String("2.0"),
-	}, opts...)
-	if err != nil {
-		return err
-	}
 	for _, action := range []string{"start", "confirm", "status"} {
+		function := functions[action]
+		integrationOptions := append([]pulumi.ResourceOption{}, opts...)
+		if action == "start" {
+			integrationOptions = append(integrationOptions, pulumi.Aliases([]pulumi.Alias{{Name: pulumi.String(name + "-demo-invoke")}}))
+		}
+		integration, err := apigatewayv2.NewIntegration(ctx, name+"-demo-invoke-"+action, &apigatewayv2.IntegrationArgs{ApiId: api.ID(), IntegrationType: pulumi.String("AWS_PROXY"), IntegrationUri: function.InvokeArn, PayloadFormatVersion: pulumi.String("2.0")}, integrationOptions...)
+		if err != nil {
+			return err
+		}
 		route := "/v1/verification/" + action
 		routeKey := "POST " + route
 		if err := names.Validate(names.APIGatewayRoute, routeKey); err != nil {

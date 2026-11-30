@@ -111,104 +111,123 @@ func Deploy(ctx *pulumi.Context, s Settings) error {
 }
 func factory(s Settings, mobileHost string, group *infra.FeatureGroup) adapter.Factory {
 	return func(ctx *pulumi.Context, name string, in pulumi.Map, opts ...pulumi.ResourceOption) (adapter.Registered, error) {
-		// Pulumi uses the logical name as the base of the AWS function name.
-		// Lambda disallows the dot in Composer's qualified resource name.
-		previousName := name + "-lambda"
-		functionName := strings.ReplaceAll(previousName, ".", "-")
-		physicalName, e := awsnames.LambdaFunctionName(functionName, nil)
-		if e != nil {
-			return adapter.Registered{}, e
-		}
-		ctx, e = awslabels.ForFeature(ctx, "testhost")
-		if e != nil {
-			return adapter.Registered{}, e
+		ctx, err := awslabels.ForFeature(ctx, "testhost")
+		if err != nil {
+			return adapter.Registered{}, err
 		}
 		component := &pulumi.ResourceState{}
-		if e = ctx.RegisterComponentResource(kind, name, component, opts...); e != nil {
-			return adapter.Registered{}, e
+		if err = ctx.RegisterComponentResource(kind, name, component, opts...); err != nil {
+			return adapter.Registered{}, err
 		}
 		child := []pulumi.ResourceOption{pulumi.Parent(component), awslabels.Option(ctx)}
-		table, e := awsnames.NewAutoNamed(ctx, names.DynamoDBTable, dynamodb.NewTable, name+"-records", &dynamodb.TableArgs{BillingMode: pulumi.String("PAY_PER_REQUEST"), HashKey: pulumi.String("pk"), Attributes: dynamodb.TableAttributeArray{&dynamodb.TableAttributeArgs{Name: pulumi.String("pk"), Type: pulumi.String("S")}}, PointInTimeRecovery: &dynamodb.TablePointInTimeRecoveryArgs{Enabled: pulumi.Bool(true)}, ServerSideEncryption: &dynamodb.TableServerSideEncryptionArgs{Enabled: pulumi.Bool(true)}}, append(child, pulumi.Protect(true))...)
-		if e != nil {
-			return adapter.Registered{}, e
+		table, err := awsnames.NewAutoNamed(ctx, names.DynamoDBTable, dynamodb.NewTable, name+"-records", &dynamodb.TableArgs{BillingMode: pulumi.String("PAY_PER_REQUEST"), HashKey: pulumi.String("pk"), Attributes: dynamodb.TableAttributeArray{&dynamodb.TableAttributeArgs{Name: pulumi.String("pk"), Type: pulumi.String("S")}}, PointInTimeRecovery: &dynamodb.TablePointInTimeRecoveryArgs{Enabled: pulumi.Bool(true)}, ServerSideEncryption: &dynamodb.TableServerSideEncryptionArgs{Enabled: pulumi.Bool(true)}}, append(child, pulumi.Protect(true))...)
+		if err != nil {
+			return adapter.Registered{}, err
 		}
-		role, e := awsnames.NewAutoNamed(ctx, names.IAMRole, iam.NewRole, name+"-role", &iam.RoleArgs{AssumeRolePolicy: pulumi.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`)}, child...)
-		if e != nil {
-			return adapter.Registered{}, e
+		hostID := ctx.Project() + "-" + ctx.Stack()
+		issuer := "urn:email-verification:test:" + hostID
+		backend := infra.Backend{TableName: in["table_name"].(pulumi.StringOutput), TableARN: in["table_arn"].(pulumi.StringOutput), KeyID: in["key_id"].(pulumi.StringOutput), KeyARN: in["key_arn"].(pulumi.StringOutput)}
+		verificationScope, err := awslabels.ForFeature(ctx, "verification")
+		if err != nil {
+			return adapter.Registered{}, err
 		}
-		// A fixed logical log group allows an exact log-write permission before Lambda.
-		logs, e := awsnames.NewAutoNamed(ctx, names.CloudWatchLogGroup, cloudwatch.NewLogGroup, name+"-logs", &cloudwatch.LogGroupArgs{RetentionInDays: pulumi.Int(7)}, child...)
-		if e != nil {
-			return adapter.Registered{}, e
+		runtime, err := infra.NewRuntime(verificationScope, "verification.runtime", infra.RuntimeArgs{Backend: backend, Policy: s.Policy, Sender: s.Sender, AllowedRecipients: []string{s.Recipient}, WorkerCode: pulumi.NewFileArchive(s.Archive), HostID: hostID, Issuer: issuer, Migration: &infra.Migration{Parent: component, Prefix: name}}, group.ChildOptions(awslabels.Option(verificationScope))...)
+		if err != nil {
+			return adapter.Registered{}, err
 		}
 		hostPolicy := table.Arn.ApplyT(func(arn string) (string, error) {
 			raw, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{map[string]any{"Effect": "Allow", "Action": []string{"dynamodb:GetItem", "dynamodb:PutItem"}, "Resource": []string{arn}}}})
 			return string(raw), err
 		}).(pulumi.StringOutput)
-		verificationScope, e := awslabels.ForFeature(ctx, "verification")
-		if e != nil {
-			return adapter.Registered{}, e
+		acceptance, err := infra.NewAcceptance(ctx, name+"-acceptance", infra.AcceptanceArgs{Backend: backend, Policy: s.Policy, HostID: hostID, Issuer: issuer, Code: pulumi.NewFileArchive(s.Archive), HostEnvironment: pulumi.StringMap{"HOST_TABLE": table.Name}, HostPolicy: hostPolicy}, child...)
+		if err != nil {
+			return adapter.Registered{}, err
 		}
-		runtime, e := infra.NewRuntime(verificationScope, "verification.runtime", infra.RuntimeArgs{
-			Backend: infra.Backend{TableName: in["table_name"].(pulumi.StringOutput), TableARN: in["table_arn"].(pulumi.StringOutput), KeyID: in["key_id"].(pulumi.StringOutput), KeyARN: in["key_arn"].(pulumi.StringOutput)},
-			Policy:  s.Policy, Sender: s.Sender, AllowedRecipients: []string{s.Recipient}, WorkerCode: pulumi.NewFileArchive(s.Archive), HostPolicy: hostPolicy,
-			WorkerEnvironment: pulumi.StringMap{"HOST_TABLE": table.Name, "HOST_ID": pulumi.String(ctx.Project() + "-" + ctx.Stack()), "RECIPIENT": pulumi.String(s.Recipient), "VERIFICATION_MODE": pulumi.String("worker")},
-			Migration:         &infra.Migration{Parent: component, Prefix: name},
-		}, group.ChildOptions(awslabels.Option(verificationScope))...)
-		if e != nil {
-			return adapter.Registered{}, e
-		}
-		apiAccess, e := runtime.GrantAPI(ctx, name+"-verification-access", role.ID(), child...)
-		if e != nil {
-			return adapter.Registered{}, e
-		}
-		policy := pulumi.All(table.Arn, logs.Arn).ApplyT(func(x []any) (string, error) {
-			raw, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{
-				map[string]any{"Effect": "Allow", "Action": []string{"dynamodb:GetItem", "dynamodb:PutItem"}, "Resource": []string{x[0].(string)}},
-				map[string]any{"Effect": "Allow", "Action": []string{"logs:CreateLogStream", "logs:PutLogEvents"}, "Resource": []string{x[1].(string) + ":*"}},
-			}})
-			return string(raw), err
-		}).(pulumi.StringOutput)
-		permissions, e := awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name+"-permissions", &iam.RolePolicyArgs{Role: role.ID(), Policy: policy}, child...)
-		if e != nil {
-			return adapter.Registered{}, e
-		}
-		// Only ARNs/configuration go into the environment; secret bytes stay in SM.
-		variables := pulumi.StringMap{"HOST_TABLE": table.Name, "HOST_ID": pulumi.String(ctx.Project() + "-" + ctx.Stack()), "RECIPIENT": pulumi.String(s.Recipient), "VERIFICATION_MODE": pulumi.String("api")}
-		for key, value := range runtime.APIEnvironment {
-			variables[key] = value
-		}
-		function, e := lambda.NewFunction(ctx, functionName, &lambda.FunctionArgs{
-			Name:          physicalName,
-			Role:          role.Arn,
-			Runtime:       pulumi.String("provided.al2023"),
-			Handler:       pulumi.String("bootstrap"),
-			Architectures: pulumi.StringArray{pulumi.String("arm64")},
-			MemorySize:    pulumi.Int(256),
-			Timeout:       pulumi.Int(30),
-			Code:          pulumi.NewFileArchive(s.Archive),
-			Environment:   &lambda.FunctionEnvironmentArgs{Variables: variables},
-			LoggingConfig: &lambda.FunctionLoggingConfigArgs{LogFormat: pulumi.String("Text"), LogGroup: logs.Name},
-		}, append(child,
-			pulumi.Aliases([]pulumi.Alias{{Name: pulumi.String(previousName)}}),
-			pulumi.DependsOn([]pulumi.Resource{permissions, apiAccess}),
-		)...)
-		if e != nil {
-			return adapter.Registered{}, e
+		functions := map[string]*lambda.Function{}
+		for _, action := range []string{"start", "confirm", "status"} {
+			function, logs, err := deployAPIAction(ctx, name, action, s, hostID, table, runtime, child)
+			if err != nil {
+				return adapter.Registered{}, err
+			}
+			functions[action] = function
+			output := "testHost" + strings.ToUpper(action[:1]) + action[1:]
+			ctx.Export(output+"Function", function.Name)
+			ctx.Export(output+"FunctionArn", function.Arn)
+			ctx.Export(output+"Logs", logs.Name)
 		}
 		if mobileHost != "" {
-			if err := deployMobile(ctx, name, s.Mobile, mobileHost, function, child); err != nil {
+			if err := deployMobile(ctx, name, s.Mobile, mobileHost, functions, child); err != nil {
 				return adapter.Registered{}, err
 			}
 		}
-		ctx.Export("testHostWorkerFunction", runtime.Worker.Name)
-		ctx.Export("testHostWorkerFunctionArn", runtime.Worker.Arn)
-		ctx.Export("testHostWorkerLogs", runtime.Logs.Name)
-		ctx.Export("testHostFunction", function.Name)
-		ctx.Export("testHostFunctionArn", function.Arn)
+		for _, task := range []struct {
+			name    string
+			runtime *infra.TaskRuntime
+		}{{"Email", runtime.Email}, {"Signing", runtime.Signing}, {"Cleanup", runtime.Cleanup}, {"Acceptance", acceptance}} {
+			ctx.Export("testHost"+task.name+"Function", task.runtime.Function.Name)
+			ctx.Export("testHost"+task.name+"FunctionArn", task.runtime.Function.Arn)
+			ctx.Export("testHost"+task.name+"Logs", task.runtime.Logs.Name)
+		}
 		ctx.Export("testHostTable", table.Name)
-		ctx.Export("testHostLogs", logs.Name)
 		ctx.Export("senderVerificationRequired", pulumi.String(s.Sender))
 		return adapter.Registered{Resource: component}, nil
 	}
+}
+
+func deployAPIAction(ctx *pulumi.Context, name, action string, s Settings, hostID string, table *dynamodb.Table, runtime *infra.Runtime, child []pulumi.ResourceOption) (*lambda.Function, *cloudwatch.LogGroup, error) {
+	base := name + "-" + action
+	options := func(suffix string, sanitized bool) []pulumi.ResourceOption {
+		out := append([]pulumi.ResourceOption{}, child...)
+		if action == "start" {
+			previous := name + suffix
+			aliases := []pulumi.Alias{{Name: pulumi.String(previous)}}
+			if sanitized {
+				aliases = append(aliases, pulumi.Alias{Name: pulumi.String(strings.ReplaceAll(previous, ".", "-"))})
+			}
+			out = append(out, pulumi.Aliases(aliases))
+		}
+		return out
+	}
+	role, err := awsnames.NewAutoNamed(ctx, names.IAMRole, iam.NewRole, base+"-role", &iam.RoleArgs{AssumeRolePolicy: pulumi.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`)}, options("-role", false)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	logs, err := awsnames.NewAutoNamed(ctx, names.CloudWatchLogGroup, cloudwatch.NewLogGroup, base+"-logs", &cloudwatch.LogGroupArgs{RetentionInDays: pulumi.Int(7)}, options("-logs", false)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	access, err := runtime.GrantAPI(ctx, base+"-verification-access", action, role.ID(), options("-verification-access", false)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	policy := pulumi.All(table.Arn, logs.Arn).ApplyT(func(x []any) (string, error) {
+		actions := []string{"dynamodb:GetItem"}
+		if action == "start" {
+			actions = append(actions, "dynamodb:PutItem")
+		}
+		raw, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []any{
+			map[string]any{"Effect": "Allow", "Action": actions, "Resource": []string{x[0].(string)}},
+			map[string]any{"Effect": "Allow", "Action": []string{"logs:CreateLogStream", "logs:PutLogEvents"}, "Resource": []string{x[1].(string) + ":*"}},
+		}})
+		return string(raw), err
+	}).(pulumi.StringOutput)
+	permissions, err := awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, base+"-permissions", &iam.RolePolicyArgs{Role: role.ID(), Policy: policy}, options("-permissions", false)...)
+	if err != nil {
+		return nil, nil, err
+	}
+	env, err := runtime.APIEnvironmentFor(action)
+	if err != nil {
+		return nil, nil, err
+	}
+	env["HOST_TABLE"], env["HOST_ID"] = table.Name, pulumi.String(hostID)
+	if action == "start" {
+		env["RECIPIENT"] = pulumi.String(s.Recipient)
+	}
+	logical := strings.ReplaceAll(base+"-lambda", ".", "-")
+	physical, err := awsnames.LambdaFunctionName(logical, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	function, err := lambda.NewFunction(ctx, logical, &lambda.FunctionArgs{Name: physical, Role: role.Arn, Runtime: pulumi.String("provided.al2023"), Handler: pulumi.String("bootstrap"), Architectures: pulumi.StringArray{pulumi.String("arm64")}, MemorySize: pulumi.Int(256), Timeout: pulumi.Int(30), Code: pulumi.NewFileArchive(s.Archive), Environment: &lambda.FunctionEnvironmentArgs{Variables: env}, LoggingConfig: &lambda.FunctionLoggingConfigArgs{LogFormat: pulumi.String("Text"), LogGroup: logs.Name}}, append(options("-lambda", true), pulumi.DependsOn([]pulumi.Resource{permissions, access}))...)
+	return function, logs, err
 }

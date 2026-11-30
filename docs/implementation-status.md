@@ -104,13 +104,15 @@ flowchart TD
 [Composer integration](design/composer-integration.md) adds a versioned feature
 contract, validated configuration inventory, isolated Pulumi module, ownership
 labels and native composition tests. Host storage and API runtime remain
-parent-owned; the optional reusable component supplies the worker runtime.
+parent-owned; the optional reusable component supplies email, signing and cleanup
+workers. A public helper deploys the application-owned acceptance adapter.
 
 ## Isolated test host
 
-[Test-host implementation](design/test-host.md) now wires SES, a resumable scan
-worker, pinned KMS trust and durable acceptance into a separate deployable test
-stack, now through the public AWS runtime and a separate worker Lambda.
+[Test-host implementation](design/test-host.md) wires SES, independent resumable
+workers, pinned KMS trust and durable acceptance into a separate deployable test
+stack through the public AWS runtime. Start, confirm, status, email, signing,
+cleanup and acceptance each have a dedicated Lambda.
 This is a low-volume operator harness, not the production scheduler,
 archive/revocation protocol or user-facing application. No live AWS run was
 performed. Host progress has a read-only backend API for IAM-authenticated callers.
@@ -118,6 +120,8 @@ performed. Host progress has a read-only backend API for IAM-authenticated calle
 ## Reusable runtime extraction
 
 The demo now consumes public AWS adapters, the `worker` package and
-`infrastructure.NewRuntime`. API and worker run as separate Lambdas. The API
-role has no SES, KMS or scan grants. Existing managed secret/key material is
-adopted through aliases. See [integration and migration](design/reusable-feature.md).
+`infrastructure.NewRuntime`. The three feature workers and four host operations
+run as separate Lambdas with distinct roles, logs and fixed handlers. The API
+roles have no SES, KMS or scan grants; status has no write or secret access.
+Existing API and worker compute is adopted as start and email, while managed
+secret/key material keeps its identity. See [integration and migration](design/reusable-feature.md).

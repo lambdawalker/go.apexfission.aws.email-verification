@@ -1,23 +1,32 @@
-// Command testhost handles operator invocations and the authenticated mobile demo API.
+// Command testhost is packaged once and deployed as separate, fixed-purpose
+// Lambda functions. Invocation payloads cannot switch a function's task.
 package main
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 
-	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/awsruntime"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/internal/testhost"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 )
 
 func main() {
-	// One reproducible ZIP serves two independently permissioned functions.
-	// Deployment fixes the mode; event contents cannot select worker privileges.
-	if os.Getenv("VERIFICATION_MODE") == "worker" {
+	mode := os.Getenv("VERIFICATION_MODE")
+	task := worker.Task(mode)
+	if task.Valid() {
 		lambda.Start(func(ctx context.Context, raw json.RawMessage) (map[string]string, error) {
-			w, err := testhost.WorkerFromEnvironment(ctx)
+			var w *worker.Worker
+			var err error
+			if task == worker.Acceptance {
+				w, err = testhost.AcceptanceFromEnvironment(ctx)
+			} else {
+				w, err = awsruntime.WorkerFromEnvironment(ctx, task, os.Getenv)
+			}
 			if err != nil {
 				return nil, errors.New("worker initialization failed")
 			}
@@ -25,33 +34,15 @@ func main() {
 		})
 		return
 	}
-
-	lambda.Start(func(ctx context.Context, raw json.RawMessage) (any, error) {
-		var envelope struct {
-			Version string `json:"version"`
+	handle, err := testhost.APIHandler(mode, func(ctx context.Context, in testhost.Input) (testhost.Output, error) {
+		app, err := testhost.FromEnvironment(ctx, mode)
+		if err != nil {
+			return testhost.Output{}, errors.New("test host initialization failed")
 		}
-		if err := json.Unmarshal(raw, &envelope); err != nil {
-			return nil, err
-		}
-		if envelope.Version == "2.0" {
-			var event events.APIGatewayV2HTTPRequest
-			if err := json.Unmarshal(raw, &event); err != nil {
-				return nil, err
-			}
-			return testhost.Mobile(ctx, event, handle), nil
-		}
-		var in testhost.Input
-		if err := json.Unmarshal(raw, &in); err != nil {
-			return nil, err
-		}
-		return handle(ctx, in)
+		return app.Handle(ctx, in)
 	})
-}
-
-func handle(ctx context.Context, in testhost.Input) (testhost.Output, error) {
-	app, e := testhost.FromEnvironment(ctx)
-	if e != nil {
-		return testhost.Output{}, errors.New("test host initialization failed")
+	if err != nil {
+		log.Fatal("invalid VERIFICATION_MODE")
 	}
-	return app.Handle(ctx, in)
+	lambda.Start(handle)
 }

@@ -28,7 +28,12 @@ type Output struct {
 	Accepted  bool   `json:"accepted"`
 	Code      string `json:"error,omitempty"`
 }
+type TransactionReader interface {
+	Lookup(context.Context, v.Request) (v.Transaction, error)
+}
+
 type App struct {
+	Reader            TransactionReader
 	Host              *v.Host
 	Service           *v.Service
 	Store             storage.Store
@@ -77,7 +82,7 @@ func (a *App) Handle(ctx context.Context, in Input) (Output, error) {
 		req, err = a.request(ctx, in.Operation)
 		if err == nil {
 			var t v.Transaction
-			t, err = a.Service.Lookup(ctx, req)
+			t, err = a.lookup(ctx, req)
 			if err == nil {
 				_, err = a.Service.Confirm(ctx, a.HostID, in.Operation, t.ID, in.Secret, "", in.Code)
 			}
@@ -162,7 +167,7 @@ func (a *App) start(ctx context.Context, in Input) (Output, error) {
 	if e == nil {
 		tx, _, e = a.Service.Start(ctx, permit, a.Protector)
 	} else if errors.Is(e, v.ErrUncertain) {
-		tx, e = a.Service.Lookup(ctx, req)
+		tx, e = a.lookup(ctx, req)
 	}
 	if e != nil {
 		return Output{}, e
@@ -177,7 +182,7 @@ func (a *App) status(ctx context.Context, op string) (Output, error) {
 	if e != nil {
 		return Output{}, e
 	}
-	tx, e := a.Service.Lookup(ctx, req)
+	tx, e := a.lookup(ctx, req)
 	if e != nil {
 		return Output{}, e
 	}
@@ -205,4 +210,14 @@ func (a *App) status(ctx context.Context, op string) (Output, error) {
 		state = "unresolved_delivery"
 	}
 	return Output{Operation: op, State: state, Accepted: progress.Accepted}, nil
+}
+
+func (a *App) lookup(ctx context.Context, request v.Request) (v.Transaction, error) {
+	if a.Reader != nil {
+		return a.Reader.Lookup(ctx, request)
+	}
+	if a.Service == nil {
+		return v.Transaction{}, v.ErrInvalid
+	}
+	return a.Service.Lookup(ctx, request)
 }

@@ -29,8 +29,33 @@ type TrustLoader func(context.Context) (v.Trust, error)
 // trusted host integration, never a callback URL supplied by a client.
 type Delivery func(context.Context, v.Transaction) error
 
+// Task is fixed when a worker is constructed, never selected by an event.
+type Task string
+
+const (
+	Email      Task = "email"
+	Signing    Task = "signing"
+	Acceptance Task = "acceptance"
+	Cleanup    Task = "cleanup"
+)
+
+func (t Task) Valid() bool {
+	return t == Email || t == Signing || t == Acceptance || t == Cleanup
+}
+
+type ProcessingService interface {
+	SendMail(context.Context, string, string, v.Protector, v.Mailer) error
+	Issue(context.Context, string, string, string, v.Signer) (string, error)
+	PurgeEmailSecrets(context.Context, string, string) error
+}
+
+type DeliveryService interface {
+	Deliver(context.Context, string, string, string, *v.Host, v.Trust) error
+}
+
 type Settings struct {
-	Service        *v.Service
+	Task           Task
+	Service        ProcessingService
 	Protector      v.Protector
 	Mailer         v.Mailer
 	Signer         v.Signer
@@ -51,8 +76,26 @@ func New(s Settings) (*Worker, error) {
 	if err := s.Policy.Validate(); err != nil {
 		return nil, err
 	}
-	if s.Service == nil || s.Protector == nil || s.Mailer == nil || s.Signer == nil || s.Deliver == nil || s.Source == nil || s.CursorStore == nil || s.HostID == "" || s.Issuer == "" {
+	if !s.Task.Valid() || s.Source == nil || s.CursorStore == nil || s.HostID == "" || s.Issuer == "" {
 		return nil, v.ErrInvalid
+	}
+	switch s.Task {
+	case Email:
+		if s.Service == nil || s.Protector == nil || s.Mailer == nil || s.Signer != nil || s.Deliver != nil {
+			return nil, v.ErrInvalid
+		}
+	case Signing:
+		if s.Service == nil || s.Signer == nil || s.Protector != nil || s.Mailer != nil || s.Deliver != nil {
+			return nil, v.ErrInvalid
+		}
+	case Cleanup:
+		if s.Service == nil || s.Protector != nil || s.Mailer != nil || s.Signer != nil || s.Deliver != nil {
+			return nil, v.ErrInvalid
+		}
+	case Acceptance:
+		if s.Deliver == nil || s.Protector != nil || s.Mailer != nil || s.Signer != nil {
+			return nil, v.ErrInvalid
+		}
 	}
 	if s.Now == nil {
 		s.Now = time.Now
@@ -63,13 +106,13 @@ func New(s Settings) (*Worker, error) {
 	if s.MaxPages < 1 || s.MaxPages > 100 {
 		return nil, v.ErrInvalid
 	}
-	digest := sha256.Sum256([]byte(s.HostID + "\x00" + s.Issuer))
+	digest := sha256.Sum256([]byte(s.HostID + "\x00" + s.Issuer + "\x00" + string(s.Task)))
 	return &Worker{settings: s, cursorKey: CursorPrefix + hex.EncodeToString(digest[:])}, nil
 }
 
 // InProcess connects the worker to a host's durable acceptance implementation.
 // The host's records and trusted key policy stay owned by the consuming project.
-func InProcess(service *v.Service, host *v.Host, issuer string, trust TrustLoader) Delivery {
+func InProcess(service DeliveryService, host *v.Host, issuer string, trust TrustLoader) Delivery {
 	return func(ctx context.Context, tx v.Transaction) error {
 		if service == nil || host == nil || trust == nil || issuer == "" {
 			return v.ErrInvalid
@@ -85,39 +128,33 @@ func InProcess(service *v.Service, host *v.Host, issuer string, trust TrustLoade
 	}
 }
 
-// Step attempts one phase. Persisted CAS reservations and retry deadlines in the
+// Step attempts only this worker's configured responsibility. Persisted CAS reservations and retry deadlines in the
 // service arbitrate concurrent invocations; an email timeout may still duplicate mail.
 func (w *Worker) Step(ctx context.Context, tx v.Transaction) error {
 	s := w.settings
 	if tx.Request.Host != s.HostID {
 		return v.ErrInvalid
 	}
-	switch tx.State {
-	case "pending":
-		if !s.Now().Before(tx.ProofDeadline) {
-			if len(tx.MailPayload) == 0 && tx.LinkHash == "" && tx.CodeHash == "" {
-				return nil
-			}
-			return s.Service.PurgeEmailSecrets(ctx, s.HostID, tx.Request.Operation)
-		}
-		if tx.ProofAttempts >= tx.Policy.ProofAttempts {
-			return nil
-		}
-		if !tx.MailSent && tx.MailAttempts < tx.Policy.Attempts && !s.Now().Before(tx.MailNext) {
+	switch s.Task {
+	case Email:
+		if tx.State == "pending" && s.Now().Before(tx.ProofDeadline) && tx.ProofAttempts < tx.Policy.ProofAttempts && !tx.MailSent && tx.MailAttempts < tx.Policy.Attempts && !s.Now().Before(tx.MailNext) {
 			return s.Service.SendMail(ctx, s.HostID, tx.Request.Operation, s.Protector, s.Mailer)
 		}
-	case "confirmed":
-		if tx.SignAttempts >= tx.Policy.Attempts || s.Now().Before(tx.SignNext) {
-			return nil
+	case Signing:
+		if tx.State == "confirmed" && tx.SignAttempts < tx.Policy.Attempts && !s.Now().Before(tx.SignNext) {
+			_, err := s.Service.Issue(ctx, s.HostID, tx.Request.Operation, s.Issuer, s.Signer)
+			return err
 		}
-		_, err := s.Service.Issue(ctx, s.HostID, tx.Request.Operation, s.Issuer, s.Signer)
-		return err
-	case "ready":
-		if tx.DeliveryAttempts >= tx.Policy.Attempts || s.Now().Before(tx.DeliveryNext) {
-			return nil
+	case Acceptance:
+		if tx.State == "ready" && tx.DeliveryAttempts < tx.Policy.Attempts && !s.Now().Before(tx.DeliveryNext) {
+			return s.Deliver(ctx, tx)
 		}
-		return s.Deliver(ctx, tx)
+	case Cleanup:
+		if (tx.State != "pending" || !s.Now().Before(tx.ProofDeadline)) && (len(tx.MailPayload) > 0 || tx.LinkHash != "" || tx.CodeHash != "") {
+			return s.Service.PurgeEmailSecrets(ctx, s.HostID, tx.Request.Operation)
+		}
 	}
+
 	return nil
 }
 

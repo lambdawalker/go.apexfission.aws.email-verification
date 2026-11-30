@@ -59,7 +59,9 @@ seconds and overlay documented defaults; unknown, duplicate and null fields are
 rejected. Environment overrides must be materialized into that effective JSON
 before this gate. This wrapper itself creates no AWS resources. The optional Composer/Pulumi module
 provides verifier storage and signing resources, plus an optional reusable AWS
-runtime for secrets, email delivery and a scheduled worker.
+runtime for secrets and separate email delivery, signing and cleanup Lambdas.
+The demo additionally deploys separate start, confirm, status and host acceptance
+Lambdas, each with its own permissions.
 
 The pipeline runs tests, race detection, vet and default configuration validation.
 Host deployments must use the gate and the same constructor/startup validation.

@@ -19,4 +19,4 @@ echo 'External test-host import rejected as expected.'
 # may participate; this guards against accidentally depending on demo internals.
 cp "$root/examples/consumer/main.go" main.go
 go run -mod=mod .
-echo 'External consumer completed verification through the reusable worker.'
+echo 'External consumer completed verification through the separate reusable workers.'

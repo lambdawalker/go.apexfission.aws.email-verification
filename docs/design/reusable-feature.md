@@ -1,145 +1,179 @@
 # Reusable AWS verification feature
 
-The feature supplies verification runtime and infrastructure. Other projects
-import public packages; they do not copy `internal/testhost` or its Pulumi factory.
+The feature supplies verification runtime and infrastructure through public Go
+packages. Consumers do not copy the demo's internal host or Pulumi factory.
+Each deployed Lambda has one fixed responsibility, its own role and log group.
 
-## Ownership
+## Ownership and permissions
 
-| Component | Feature owns | Application supplies |
-| --- | --- | --- |
-| Core | Transactions, proof checks, durable mail/sign/delivery attempts, acknowledgment | Eligibility, operation authorization, host storage, acceptance and business work |
-| AWS runtime | DynamoDB/Secrets Manager initialization, SES adapter, KMS signer | AWS client configuration, sender, message renderer, host ID and issuer |
-| Worker | Bounded processing, durable cursor, Lambda event handler | Host acceptance adapter and authoritative trust policy |
-| Infrastructure | Verifier table, KMS key, secret generation/storage, SES identity, worker Lambda/role/logs/schedule and API grants | Worker archive, host configuration and host storage permissions |
-| Application API | Library methods and safe progress types | Authentication, routes, domain, API Lambda and user ownership checks |
+| Lambda | Owner | Responsibility | Data and service access, besides its logs |
+| --- | --- | --- | --- |
+| Email | Feature | Deliver queued verification mail | Verifier Get/Put/Scan, proof secret, sender-scoped SES |
+| Signing | Feature | Sign confirmed verification evidence | Verifier Get/Put/Scan, KMS Sign |
+| Cleanup | Feature | Remove expired or consumed email proofs | Verifier Get/Put/Scan |
+| Acceptance | Application | Verify and durably accept signed evidence, then acknowledge it | Verifier Get/Put/Scan, trusted KMS public key, application-specific host storage |
+| Start | Application | Authorize, create and bind a verification transaction | Verifier and host Get/Put, proof secret |
+| Confirm | Application | Validate the proof for an existing operation | Verifier Get/Put, host Get, proof secret |
+| Status | Application | Return safe verification progress | Verifier and host Get only |
 
-`feature.Declare` / `infrastructure.Deploy` retain the version-1 storage/signing
-contract. Existing storage-only consumers are unchanged. `NewRuntime` is an
-additive native Pulumi component, used with the resolved contract outputs.
+Start/confirm/status belong to the host because authentication, authorization,
+request ownership and response DTOs are application decisions. Acceptance belongs
+to the host because its storage and trust policy are application decisions.
+Shared acceptance and worker mechanics remain public library code. Consumers
+supply their business adapter; they do not recreate its scheduling/IAM boilerplate.
 
-## Feature hierarchy in previews and reports
+## Feature hierarchy
 
-`infrastructure.NewFeatureGroup` creates a logical ancestor for all parts of one
-feature module. The demo's `email-verification` ancestor contains
-`verification.backend` and `verification.runtime`; `testhost.app` remains a sibling.
-The deployment-state bucket stays outside the feature. This ancestor is a Pulumi
-component, not another AWS service or independently deployed application.
+`NewFeatureGroup` creates the logical `email-verification` ancestor containing
+`verification.backend` (verifier table and signing key) and `verification.runtime`
+(secrets, sender, email/signing/cleanup functions and their resources).
+`testhost.app` contains start/confirm/status/acceptance, host records and mobile
+access resources. The deployment-state bucket remains a separate root.
 
 Pass `group.ChildOptions()` to `infrastructure.Deploy` and
-`group.ChildOptions(otherOptions...)` to `NewRuntime`. These options also alias
-previously root-level components. Pulumi propagates parent aliases to their
-children, preserving existing resource identities; the older secret/key migration
-aliases remain in place. Keep component names unchanged and inspect the saved
-preview for replacements before applying to an existing stack.
+`group.ChildOptions(otherOptions...)` to `NewRuntime`. Native parent relationships
+carry through the preview tree, topology and report. A group is a Pulumi component,
+not another AWS service. Previously saved reports remain historical snapshots.
 
-The tree, topology and self-contained report use these native parent relationships.
-A fresh preview shows the new hierarchy; previously saved reports remain snapshots
-of the earlier hierarchy. No Composer upgrade or resource recreation is required
-solely to introduce this group.
+The version-1 `feature.Declare` / `infrastructure.Deploy` storage/signing contract
+is unchanged. Storage-only consumers are unaffected by this runtime API change.
 
 ## Runtime integration
 
-The API creates its own `verification.Host` with application-owned storage. Load
-`awsruntime.Settings` explicitly or with `awsruntime.FromEnvironment(os.Getenv)`,
-then call `awsruntime.NewAWS`. Initialization retrieves the proof secret and builds
-the transaction store/service and protector; it does not call KMS or SES.
+For start and confirm, construct a service with `awsruntime.NewAWS` and the
+appropriate `awsruntime.Settings`. The trusted initiation sequence remains
+`Host.Prepare`, `Host.Dispatch`, `Service.Start`, `Host.BindTransaction`.
+Project safe DTOs to callers; never expose complete transactions or assertions.
 
-Keep the trusted initiation flow: authorize the operation, `Host.Prepare`,
-`Host.Dispatch`, `Service.Start`, and `Host.BindTransaction`. Project safe DTOs to
-clients. Confirmation and status use the same public library.
+`verification.NewProcessor(store, policy, clock)` operates on existing transactions
+without proof-generation keys. It supports lookup, email, signing, delivery and
+proof cleanup; it deliberately has no start/confirm methods. Status can use this
+reader without loading a secret. Each worker receives only its task's external
+clients and capabilities.
 
-A separate worker process creates its own runtime instance. Its application-owned
-host store and trust loader are explicit. Inside a worker initialization function:
+`worker.New` now requires an explicit `Task`: `worker.Email`, `worker.Signing`,
+`worker.Acceptance` or `worker.Cleanup`. Its `Step` only performs that task, even
+when given a transaction ready for another phase. Each task has a separate durable
+pagination cursor scoped by host, issuer and task. `Handle` accepts only
+`{"action":"tick"}`; an event cannot select another task.
+
+Use `awsruntime.NewAWSWorker(ctx, awsConfig, settings)` for AWS initialization.
+`WorkerSettings` contains a fixed `Task`, verifier table, host ID, issuer and policy.
+Email additionally uses the proof secret and SES sender; signing uses the signing
+key ARN/ID. Acceptance supplies a callback factory:
 
 ```go
-runtime, err := awsruntime.NewAWS(ctx, settings, awsConfig)
-if err != nil { return err }
-host, err := verification.NewHost(hostStore, settings.Policy, time.Now)
-if err != nil { return err }
-w, err := runtime.NewWorker(awsConfig, awsruntime.WorkerSettings{
-    HostID: hostID, Issuer: issuer,
-    KeyARN: keyARN, KeyID: keyID, Sender: sender,
-    Deliver: worker.InProcess(runtime.Service, host, issuer, trustLoader),
-})
+settings.Task = worker.Acceptance
+settings.Acceptance = func(processor *verification.Processor) worker.Delivery {
+    return worker.InProcess(processor, host, settings.Issuer, trustLoader)
+}
+w, err := awsruntime.NewAWSWorker(ctx, awsConfig, settings)
 if err != nil { return err }
 lambda.Start(w.Handle)
-return nil
 ```
 
-Acceptance executes inside the worker process. Host acceptance and acknowledgment
-are durable before the verifier considers delivery complete. There is no public
-verifier endpoint or network callback. Host business work remains application-owned.
+The host chooses `host` and its authoritative `trustLoader`. Acceptance and
+acknowledgment are durable before delivery completes. There is no client-supplied
+callback URL or public verifier endpoint. `kmstrust.Load` validates one explicitly
+trusted KMS key; consumers select rotation/revocation policies for their context.
 
-`sesmailer.Mailer` supports a renderer returning subject, text and HTML; the
-default sends only the code. `AllowedRecipients` is an optional test restriction;
-an empty list never bypasses host authorization. `kmstrust.Load` validates one
-explicitly trusted KMS key. The demo selects it; production consumers must choose
-a trust policy appropriate for their rotation/revocation requirements.
+`sesmailer.Mailer` supports custom subject/text/HTML rendering. An optional
+`AllowedRecipients` restriction supplements host authorization; an empty list does
+not bypass it. `WorkerFromEnvironment` handles the three feature-owned tasks only.
 
 ## Infrastructure integration
 
-Call `infrastructure.NewRuntime` in the verification ownership scope with:
+Call `infrastructure.NewRuntime` in the feature ownership scope with:
 
-- `Backend`: native table name/ARN and signing key ID/ARN outputs.
-- `Policy`: the same effective policy as the storage/signing declaration.
-- `WorkerCode`: a Linux ARM64 ZIP containing the application's small worker entry
-  point and acceptance adapter.
-- `WorkerEnvironment`: application-specific host table, identity and configuration.
-  Reserved verification bindings cannot be overridden.
-- `HostPolicy`: scoped permissions needed by the acceptance adapter, if any.
-- `Sender`, with optional `SenderARN` and `SecretARN` to reuse existing resources.
-- `AllowedRecipients`: optional additional SES IAM recipient restriction.
+- `Backend`: native verifier table name/ARN and signing key ID/ARN outputs.
+- `Policy`: the effective policy used by the storage/signing declaration.
+- `HostID` and `Issuer`: stable bindings for this integration.
+- `WorkerCode`: a Linux ARM64 ZIP for email/signing/cleanup entry points.
+- `Sender`, optionally `SenderARN` and `SecretARN` to reuse existing resources.
+- `AllowedRecipients`: optional SES recipient restriction.
 
-The component never manages the lifecycle of supplied identities/secrets. Existing
-secrets must contain independent base64-encoded 32-byte `hmac` and `encryption`
-keys. Do not replace them while pending work still needs them.
+The returned `Email`, `Signing` and `Cleanup` task runtimes each expose `Function`,
+`Role` and `Logs`. Each task has its own EventBridge schedule, permission and target.
+Use `APIEnvironmentFor(action)` and `GrantAPI(ctx, name, action, role, options...)`
+for each API Lambda. Status receives no secret ARN and no write permissions.
+Host-table and logging permissions remain separate.
 
-Apply the returned `APIEnvironment` to the API Lambda and `GrantAPI` to its role.
-This grants transaction Get/Put and secret retrieval only. Host-table and logging
-permissions are separate. Worker grants add scanning, KMS signing/public-key access
-and sender-scoped SES. Custom-encrypted supplied secrets may require an additional
-scoped decrypt policy on the returned role. Parent/provider options are supported.
+Call `infrastructure.NewAcceptance` under the application parent with `Backend`,
+`Policy`, `HostID`, `Issuer`, application `Code`, `HostEnvironment` and scoped
+`HostPolicy`. Reserved bindings and mail/proof-secret environment variables cannot
+be overridden. This helper supplies the dedicated function, role, logs, schedule
+and verification grants; the application supplies its acceptance adapter.
 
-The demo builds one ZIP and deploys **two functions** with distinct roles, logs,
-timeouts and environment variables. Fixed `VERIFICATION_MODE` selects the entry
-point at startup; requests cannot select worker privileges. Other consumers may
-provide a worker-only binary.
+Externally supplied sender identities and secrets are not managed/deleted by the
+component. Secrets contain independent base64-encoded 32-byte `hmac` and
+`encryption` keys. Preserve these while pending work needs them. Custom-encrypted
+secrets may require a scoped decrypt policy on email/start/confirm roles.
+
+The demo packages one ZIP for seven separate Lambda deployments. A fixed
+`VERIFICATION_MODE` selects exactly one task at startup; incoming payloads cannot
+change it. Generic `api` and `worker` modes are rejected. IAM roles also enforce
+the task boundary. Reusing the archive does not give a function the permissions
+or request handling of another function.
+
+Other projects can build the feature-only entry point without importing the demo:
+
+```sh
+mkdir -p dist/verification-worker
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o dist/verification-worker/bootstrap ./cmd/verification-worker
+(cd dist/verification-worker && zip worker.zip bootstrap)
+```
+
+Supply that archive to `NewRuntime`; build your own host acceptance executable for
+`NewAcceptance`. The public example demonstrates each task separately:
 
 ```sh
 go run ./examples/consumer
 bash scripts/testhost-import-test.sh
 ```
 
-The script copies the example into a new external Go module and executes a full
-start → email → confirm → sign → accept flow using only public packages. It also
-checks that importing demo internals remains forbidden.
+The external-module test executes start → email → confirm → sign → accept using
+public packages and verifies that demo internal imports remain forbidden.
 
 ## Existing demo migration
 
-The API function, routes, Cognito, hostname, host/verifier tables and signing key
-retain their identities. Mobile request formats are unchanged. The API role loses
-SES, KMS and scan privileges; EventBridge targets the new worker. Generated HMAC
-and encryption values, secret container/version, sender, schedule and target have
-aliases to their former names and parent, preserving existing encrypted mail.
+Start adopts the old API function, role, logs and policies through aliases. Email
+adopts the old combined worker function, role, logs and schedule. Confirm, status,
+signing, cleanup and acceptance are new functions. The old worker's host-storage
+policy is removed. API Gateway routes retain their URLs, Cognito authorization and
+payload formats, and each now targets its dedicated function/invocation permission.
 
-Review the saved preview before applying: tables, signing key and secret/key
-material must not be replaced. New worker compute/role/logs and updated grants and
-target are expected. Mock tests check aliases; an actual stack preview is the
-migration authority. Do not remove protection to force secret replacement.
+Host/verifier tables, signing key, sender and proof-secret resources keep their
+identities. Existing aliases from older host-owned resources remain supported.
+Review the saved preview against the existing stack: durable storage/key/secret
+replacement is not expected. Mock tests verify alias declarations; an actual
+Pulumi preview remains the authority for resource adoption. No live deployment is
+performed by the tests.
 
-The old host-table scan cursor becomes unused. The new cursor lives under a
-reserved prefix in verifier storage; restarting pagination does not reset retries.
-`testHostFunction` remains the API. Manual `tick` calls now use
-`testHostWorkerFunction`; operators need invoke permission on that function.
-`testHostWorkerLogs` and `testHostWorkerFunctionArn` expose its logs and ARN.
+Outputs now use `testHost{Start,Confirm,Status,Email,Signing,Cleanup,Acceptance}`
+with `Function`, `FunctionArn` and `Logs` suffixes. The previous combined API/worker
+outputs are removed. The operator client accepts `--outputs` from
+`pulumi stack output --json` and selects the function for each action. It upgrades
+legacy local sessions only when their old API name matches the adopted start
+function, preserving the original operation, challenge and authorization deadline.
+
+Public source migration is explicit: replace `runtime.NewWorker` with
+`awsruntime.NewAWSWorker`, add `Task` to worker settings, replace
+`RuntimeArgs.WorkerEnvironment` with `HostID`/`Issuer`, and move the host adapter,
+environment and policy to `NewAcceptance`. Replace `Runtime.Worker/Role/Logs` with
+the individual task runtimes, and supply an action to `GrantAPI`.
 
 ## Operational limits
 
-Reuse is not a claim of complete production readiness. The default DynamoDB source
-is a bounded scan for low-volume installations. It skips cursor metadata and
-checkpoints pages across invocations. Large workloads should supply an indexed
-`worker.Source` and validate throughput. Service CAS and stored retry deadlines
-arbitrate concurrent workers; an ambiguous email response can still duplicate mail.
-Unresolved records remain retained. This change adds no destructive TTL or automatic
-key rotation. Archive/revocation, reconciliation and safe deletion work remains in
-[implementation status](../implementation-status.md).
+The default source performs a bounded scan intended for low-volume deployments.
+Four independent scheduled workers now scan the verifier table once per minute,
+with separate checkpoints, rather than sharing one scan. Each invocation attempts
+up to 20 pages of five records within its time budget. Steps may need another
+scheduled tick when a later phase's worker ran first. Large workloads should use
+an indexed `worker.Source` and validate throughput and latency.
+
+Stored CAS reservations, retry deadlines and attempt limits arbitrate concurrent
+invocations. An ambiguous email response can still duplicate mail. Cleanup only
+removes expired/consumed proof material; unresolved records and replay evidence
+remain retained. This change adds no destructive TTL or automatic key rotation.
+See [implementation status](../implementation-status.md) for remaining archive,
+revocation, reconciliation and safe-deletion work.
