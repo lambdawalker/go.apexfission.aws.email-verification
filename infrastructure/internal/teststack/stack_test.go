@@ -61,6 +61,8 @@ func (m *mocks) NewResource(a pulumi.MockResourceArgs) (string, resource.Propert
 	out["arn"] = resource.NewStringProperty("arn:aws:mock::123:" + a.Name)
 	out["keyId"] = resource.NewStringProperty("key-id")
 	switch a.TypeToken {
+	case "aws:lambda/function:Function":
+		out["invokeArn"] = resource.NewStringProperty("invoke:" + a.Name)
 	case "aws:acm/certificate:Certificate":
 		name := a.Inputs["domainName"].StringValue()
 		out["domainValidationOptions"] = resource.NewArrayProperty([]resource.PropertyValue{resource.NewObjectProperty(resource.PropertyMap{
@@ -125,7 +127,7 @@ func TestIsolatedStackWiring(t *testing.T) {
 			identities++
 		case "aws:lambda/function:Function":
 			functions++
-			if r.Name != "testhost-app-lambda" && r.Name != "verification-runtime-worker-lambda" {
+			if strings.Contains(r.Name, ".") {
 				t.Fatalf("Lambda logical name must produce a valid AWS function name, got %q", r.Name)
 			}
 			foundAlias := false
@@ -134,27 +136,30 @@ func TestIsolatedStackWiring(t *testing.T) {
 					foundAlias = true
 				}
 			}
-			if r.Name == "testhost-app-lambda" && !foundAlias {
+			if r.Name == "testhost-app-start-lambda" && !foundAlias {
 				t.Fatal("Lambda registration must retain the former dotted name as an alias")
 			}
 			vars := r.Inputs["environment"].ObjectValue()["variables"].ObjectValue()
-			if vars["HOST_TABLE"].StringValue() == vars["VERIFIER_TABLE"].StringValue() {
+			if host, ok := vars["HOST_TABLE"]; ok && host.StringValue() == vars["VERIFIER_TABLE"].StringValue() {
 				t.Fatal("shared records")
 			}
 			mode := vars["VERIFICATION_MODE"].StringValue()
-			if mode == "worker" {
-				if vars["KEY_ARN"].StringValue() != "arn:aws:mock::123:verification.backend-signing" || vars["SENDER"].StringValue() != s.Sender {
-					t.Fatal("wrong worker bindings")
+			switch mode {
+			case "signing", "acceptance":
+				if vars["KEY_ARN"].StringValue() != "arn:aws:mock::123:verification.backend-signing" {
+					t.Fatal("wrong signing key binding")
 				}
-			} else if mode == "api" {
-				if _, ok := vars["KEY_ARN"]; ok {
-					t.Fatal("API received signer configuration")
+			case "email":
+				if vars["SENDER"].StringValue() != s.Sender {
+					t.Fatal("wrong sender")
 				}
-			} else {
-				t.Fatal("missing explicit Lambda mode")
-			}
-			if vars["RECIPIENT"].StringValue() != s.Recipient {
-				t.Fatal("wrong recipient")
+			case "start":
+				if vars["RECIPIENT"].StringValue() != s.Recipient {
+					t.Fatal("wrong recipient")
+				}
+			case "confirm", "status", "cleanup":
+			default:
+				t.Fatal("missing explicit Lambda responsibility")
 			}
 			for name := range vars {
 				if strings.Contains(strings.ToLower(string(name)), "hmac") || strings.Contains(strings.ToLower(string(name)), "encryption") {
@@ -163,13 +168,15 @@ func TestIsolatedStackWiring(t *testing.T) {
 			}
 		case "aws:lambda/permission:Permission":
 			permissions++
-			if r.Name != "verification-runtime-worker-permission" || r.Inputs["function"].StringValue() != "verification-runtime-worker-lambda" || r.Inputs["sourceArn"].StringValue() != "arn:aws:mock::123:verification.runtime-worker" {
-				t.Fatal("schedule not restricted to the worker")
+			base := strings.TrimSuffix(r.Name, "-permission")
+			if r.Inputs["function"].StringValue() != base+"-lambda" || r.Inputs["principal"].StringValue() != "events.amazonaws.com" {
+				t.Fatal("schedule not restricted to its task")
 			}
 		case "aws:cloudwatch/eventTarget:EventTarget":
 			schedules++
-			if r.Inputs["input"].StringValue() != `{"action":"tick"}` || r.Inputs["arn"].StringValue() != "arn:aws:mock::123:verification-runtime-worker-lambda" {
-				t.Fatal("wrong worker event")
+			base := strings.TrimSuffix(r.Name, "-target")
+			if r.Inputs["input"].StringValue() != `{"action":"tick"}` || r.Inputs["arn"].StringValue() != "arn:aws:mock::123:"+strings.ReplaceAll(base, ".", "-")+"-lambda" {
+				t.Fatal("wrong task event")
 			}
 		case "aws:iam/rolePolicy:RolePolicy":
 			var doc struct {
@@ -189,7 +196,7 @@ func TestIsolatedStackWiring(t *testing.T) {
 					}
 				}
 				for _, action := range stmt.Action {
-					if strings.HasPrefix(r.Name, "testhost.") && (strings.HasPrefix(action, "kms:") || strings.HasPrefix(action, "ses:") || action == "dynamodb:Scan") {
+					if strings.HasPrefix(r.Name, "testhost.") && !strings.Contains(r.Name, "-acceptance-") && (strings.HasPrefix(action, "kms:") || strings.HasPrefix(action, "ses:") || action == "dynamodb:Scan") {
 						t.Fatal("API role contains worker privileges")
 					}
 
@@ -202,7 +209,7 @@ func TestIsolatedStackWiring(t *testing.T) {
 			t.Fatal("public test endpoint")
 		}
 	}
-	if tables != 2 || functions != 2 || schedules != 1 || signers != 1 || secrets != 1 || identities != 1 || permissions != 1 {
+	if tables != 2 || functions != 7 || schedules != 4 || signers != 1 || secrets != 1 || identities != 1 || permissions != 4 {
 		t.Fatalf("unexpected isolated resources: %d %d %d %d %d %d %d", tables, functions, schedules, signers, secrets, identities, permissions)
 	}
 }
@@ -229,7 +236,7 @@ func assertLambdaPermission(t *testing.T, r pulumi.MockResourceArgs, name, princ
 		t.Fatalf("Lambda permission logical name = %q, want %q", r.Name, name)
 	}
 	if r.Inputs["action"].StringValue() != "lambda:InvokeFunction" ||
-		r.Inputs["function"].StringValue() != "testhost-app-lambda" ||
+		r.Inputs["function"].StringValue() != "testhost-app-"+strings.TrimPrefix(name, "testhost-app-demo-permission-")+"-lambda" ||
 		r.Inputs["principal"].StringValue() != principal ||
 		r.Inputs["sourceArn"].StringValue() != sourceARN {
 		t.Fatalf("incorrect invocation scope for %q", r.Name)
@@ -252,9 +259,11 @@ func TestMigrationPreservesSecretsAndRehomesVerificationResources(t *testing.T) 
 		t.Fatal(err)
 	}
 	expected := map[string]string{}
-	for _, suffix := range []string{"hmac", "encryption", "secrets", "secret-values", "sender", "worker", "worker-target"} {
+	for _, suffix := range []string{"hmac", "encryption", "secrets", "secret-values", "sender"} {
 		expected["verification.runtime-"+suffix] = "testhost.app-" + suffix
 	}
+	expected["verification.runtime-email"] = "testhost.app-worker"
+	expected["verification.runtime-email-target"] = "testhost.app-worker-target"
 	for _, r := range m.rows {
 		old, ok := expected[r.Name]
 		if !ok {

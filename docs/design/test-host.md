@@ -13,31 +13,18 @@ The source remains visible in the repository.
 | --- | --- |
 | Verifier DynamoDB table and ES256 KMS key | Created through the existing Composer verification feature. Stores transactions and signs assertions. |
 | Separate host DynamoDB table | Stores fixed requests, preparation markers, dispatch and acceptance state. Never shares the real application's records. |
-| Test host API Lambda | Imports the verification library. Accepts start/confirm/status through IAM and authenticated API Gateway requests. |
-| Verification worker Lambda | Public reusable worker with a demo-owned acceptance adapter. Receives EventBridge ticks and uses a separate execution role. |
+| Start, confirm and status Lambdas | Three fixed API operations, each with its own IAM role and log group. The same authenticated URLs and request formats are retained. |
+| Email, signing and cleanup Lambdas | Three reusable feature workers, each scheduled independently with only its task's permissions. |
+| Acceptance Lambda | Host-owned adapter verifies and accepts signed results, then acknowledges them. It has its own schedule and host storage access. |
 | Mobile demo API | The deployment wizard configures a Regional API Gateway, validated ACM certificate, and public DNS for the selected environment. A dedicated Cognito user pool authenticates invited testers. |
 | SES sender identity | Dedicated test sender. Sends only the six-digit code to the configured recipient. Both code and IAM policy restrict the recipient. |
 | Secrets Manager secret | Two independently generated 32-byte keys for proof HMAC and recoverable email encryption. Pulumi protects secret state; Lambda gets only the secret ARN in its environment. |
-| EventBridge rule | Runs a worker every minute. Scans pages of five verifier records, up to 100 per invocation within the time budget, persists the pagination cursor and attempts one phase per record. |
-| Separate IAM roles and CloudWatch logs | API grants cover records/secrets; worker grants add signing, SES and scanning. The application returns sanitized errors and never logs proofs, assertions, secret A or request bodies. |
+| Four EventBridge rules | Each runs one background responsibility every minute, with its own durable scan cursor. |
+| Separate IAM roles and CloudWatch logs | Status is read-only. Only signing gets KMS Sign; only email gets SES. Host storage belongs to application functions. Errors are sanitized and no proofs, assertions, secret A or request bodies are logged. |
 
-```mermaid
-flowchart TD
-    C["Local operator"] -->|"IAM Lambda invocation"| H["Test host API"]
-    A["Android demo"] -->|"HTTPS with Cognito access token"| G["Environment API Gateway"]
-    G --> H
-    E["Scheduled worker tick"] --> W["Verification worker Lambda"]
-    W --> L
-    W --> D
-    W --> S
-    H --> L["Public verification library"]
-    H --> D["Host table"]
-    L --> V["Verifier table"]
-    L --> K["Stack signing key"]
-    L --> M["SES test sender"]
-    M --> R["Configured mailbox"]
-    H --> S["Secrets Manager"]
-```
+The reusable feature's three workers live under `email-verification` →
+`verification.runtime`. The application's four functions live under `testhost.app`.
+See the [responsibility and permission table](reusable-feature.md#ownership-and-permissions).
 
 The test host fixes its host ID and audience from the project and stack. It permits
 only its configured test recipient. Grant `lambda:InvokeFunction` only to test
@@ -87,16 +74,18 @@ combinations stop deployment/startup. The test host additionally caps each exter
 call timeout at 30 seconds to fit its 120-second Lambda budget. Do not edit keys in Secrets Manager during
 a pending verification: those keys are needed to recover queued mail/proofs.
 
-Get the function name:
+Export the function names for the operator client:
 
 ```sh
 cd infrastructure/cmd/testhost
-pulumi stack output testHostFunction
+mkdir -p ../../../.testhost
+pulumi stack output --json > ../../../.testhost/outputs.json
 cd ../../..
 ```
 
 The operator needs `lambda:InvokeFunction` for the exported
-`testHostFunctionArn`; the deployment does not modify your human IAM principal.
+`testHost{Start,Confirm,Status,Email,Signing,Acceptance,Cleanup}FunctionArn` values
+for the operations they run; the deployment does not modify your human IAM principal.
 AWS credentials and region come from the normal AWS CLI profile/environment.
 
 ## Connect an Android demo
@@ -163,20 +152,21 @@ such as `expired` or `attempts_exhausted`.
 
 ## Run an email verification
 
-Replace `FUNCTION` with that output. Set `WORKER` to `testHostWorkerFunction`;
-the API intentionally rejects `tick`:
+Use the exported outputs file so each action invokes its dedicated Lambda:
 
 ```sh
-python3 scripts/testhost-client.py start --function FUNCTION --email tester@example.com
-python3 scripts/testhost-client.py tick --function WORKER
+python3 scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
+python3 scripts/testhost-client.py email --outputs .testhost/outputs.json
 # Read the email. The code is prompted without echoing it:
-python3 scripts/testhost-client.py confirm --function FUNCTION
-python3 scripts/testhost-client.py tick --function WORKER
-python3 scripts/testhost-client.py tick --function WORKER
-python3 scripts/testhost-client.py status --function FUNCTION
+python3 scripts/testhost-client.py confirm --outputs .testhost/outputs.json
+python3 scripts/testhost-client.py signing --outputs .testhost/outputs.json
+python3 scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
+python3 scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
+python3 scripts/testhost-client.py status --outputs .testhost/outputs.json
 ```
 
-Manual ticks accelerate the test; the minute schedule also advances these phases.
+Manual invocations accelerate the test; independent minute schedules also advance
+these phases. Cleanup removes consumed/expired proofs, retaining durable evidence.
 The expected final response has `accepted: true` and `state: acknowledged`.
 An exhausted retry budget, expiry or unresolved operation is reported separately.
 A lost confirmation response should be followed by `status`, not a new request.
@@ -184,7 +174,7 @@ A lost confirmation response should be followed by `status`, not a new request.
 The private `.testhost/session.json` file retains A, the operation ID and its fixed
 start timestamp. Repeating `start` with that file retries the original request
 without extending deadlines. Use `--session .testhost/another.json` to authorize a
-new test. The client rejects mismatched function/recipient reuse and permissive
+new test. The client rejects mismatched deployment/recipient reuse and permissive
 POSIX file permissions. Payloads go through private temporary files, not command
 line arguments. On Windows, restrict the session directory ACL to your user.
 Delete the session file after the test when you no longer need retry/recovery.
@@ -252,5 +242,5 @@ live run in your selected test account.
 
 ## Reusable runtime boundary
 
-See [Reusable AWS feature](reusable-feature.md) for extraction, two-function
+See [Reusable AWS feature](reusable-feature.md) for seven-function
 deployment, resource adoption aliases, consumer examples and limitations.

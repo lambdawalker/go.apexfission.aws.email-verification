@@ -306,11 +306,14 @@ scheduling, pinned-key trust and safe cleanup still apply.
 
 ## API and worker resources
 
-The verification runtime group owns its secrets, sender, worker Lambda, role,
-logs and schedule. The host retains the API Lambda and client access resources.
-Both functions use the same ZIP with fixed deployment modes and separate grants.
-Outputs include `testHostWorkerFunction`, `testHostWorkerFunctionArn` and
-`testHostWorkerLogs`. See [migration notes](reusable-feature.md#existing-demo-migration).
+The verification runtime group owns its secrets, sender and dedicated email,
+signing and cleanup Lambdas. The host retains dedicated start, confirm, status and
+acceptance Lambdas and the mobile API resources. Each function has its own role
+and log group; each background task has its own schedule. One shared ZIP uses a
+fixed deployment mode per function.
+
+Outputs use `testHost{Start,Confirm,Status,Email,Signing,Cleanup,Acceptance}` plus
+`Function`, `FunctionArn` and `Logs`. See the [migration notes](reusable-feature.md#existing-demo-migration).
 
 The artifact tree and topology now put `verification.backend` and
 `verification.runtime` beneath the common `email-verification` module ancestor.

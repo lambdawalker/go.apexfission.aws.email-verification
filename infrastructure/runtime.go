@@ -4,14 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/mail"
-	"strings"
 
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 	"github.com/lambdawalker/go.infra.composer/adapters/pulumi/awsnames"
 	names "github.com/lambdawalker/go.infra.composer/awsnames"
-	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/cloudwatch"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/iam"
-	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/lambda"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/secretsmanager"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/ses"
 	"github.com/pulumi/pulumi-random/sdk/v4/go/random"
@@ -36,20 +34,16 @@ type RuntimeArgs struct {
 	SecretARN         pulumi.StringInput
 	AllowedRecipients []string
 	WorkerCode        pulumi.ArchiveInput
-	// Host-owned configuration and permissions needed by its acceptance adapter.
-	WorkerEnvironment pulumi.StringMap
-	HostPolicy        pulumi.StringInput
+	HostID, Issuer    string
 	Migration         *Migration
 }
 type Runtime struct {
 	pulumi.ResourceState
-	SecretARN      pulumi.StringOutput
-	SenderARN      pulumi.StringOutput
-	Worker         *lambda.Function
-	Role           *iam.Role
-	Logs           *cloudwatch.LogGroup
-	APIEnvironment pulumi.StringMap
-	APIPolicy      pulumi.StringOutput
+	SecretARN               pulumi.StringOutput
+	SenderARN               pulumi.StringOutput
+	Email, Signing, Cleanup *TaskRuntime
+	APIEnvironment          pulumi.StringMap
+	backend                 Backend
 }
 
 func (a RuntimeArgs) validate() error {
@@ -71,31 +65,21 @@ func (a RuntimeArgs) validate() error {
 			return fmt.Errorf("plain sender/recipient email address required")
 		}
 	}
-	for _, key := range []string{"VERIFIER_TABLE", "SECRET_ARN", "EMAIL_VERIFICATION_POLICY", "KEY_ARN", "KEY_ID", "SENDER"} {
-		if _, ok := a.WorkerEnvironment[key]; ok {
-			return fmt.Errorf("worker environment cannot override %s", key)
-		}
+	if a.HostID == "" || a.Issuer == "" {
+		return fmt.Errorf("host ID and issuer required")
 	}
+
 	return nil
 }
 
-// NewRuntime adds email delivery and a worker to an existing storage/signing
-// feature. The caller supplies its compiled acceptance adapter in WorkerCode.
+// NewRuntime adds separate email, signing and cleanup Lambdas to an existing
+// storage/signing feature. Host acceptance is deployed with NewAcceptance.
 // Call in the feature's ownership scope, with the parent's AWS provider options.
 func NewRuntime(ctx *pulumi.Context, name string, a RuntimeArgs, opts ...pulumi.ResourceOption) (*Runtime, error) {
 	if err := a.validate(); err != nil {
 		return nil, err
 	}
-	logical := strings.ReplaceAll(name+"-worker-lambda", ".", "-")
-	physical, err := awsnames.LambdaFunctionName(logical, nil)
-	if err != nil {
-		return nil, err
-	}
-	permissionName := strings.ReplaceAll(name+"-worker-permission", ".", "-")
-	if err := awsnames.ValidateLambdaStatementID(permissionName); err != nil {
-		return nil, err
-	}
-	r := &Runtime{}
+	r := &Runtime{backend: a.Backend}
 	if err := ctx.RegisterComponentResource("apexfission:email-verification:Runtime", name, r, opts...); err != nil {
 		return nil, err
 	}
@@ -147,89 +131,100 @@ func NewRuntime(ctx *pulumi.Context, name string, a RuntimeArgs, opts ...pulumi.
 	}
 	policyJSON, _ := json.Marshal(a.Policy)
 	r.APIEnvironment = pulumi.StringMap{"VERIFIER_TABLE": a.Backend.TableName, "SECRET_ARN": r.SecretARN, "EMAIL_VERIFICATION_POLICY": pulumi.String(policyJSON)}
-	r.APIPolicy = verificationPolicy(a.Backend, r.SecretARN, r.SenderARN, a.Sender, a.AllowedRecipients, false)
-	role, err := awsnames.NewAutoNamed(ctx, names.IAMRole, iam.NewRole, name+"-worker-role", &iam.RoleArgs{AssumeRolePolicy: pulumi.String(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}`)}, children...)
-	if err != nil {
-		return nil, err
-	}
-	r.Role = role
-	logs, err := awsnames.NewAutoNamed(ctx, names.CloudWatchLogGroup, cloudwatch.NewLogGroup, name+"-worker-logs", &cloudwatch.LogGroupArgs{RetentionInDays: pulumi.Int(14)}, children...)
-	if err != nil {
-		return nil, err
-	}
-	r.Logs = logs
-	access, err := awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name+"-worker-access", &iam.RolePolicyArgs{Role: role.ID(), Policy: verificationPolicy(a.Backend, r.SecretARN, r.SenderARN, a.Sender, a.AllowedRecipients, true)}, children...)
-	if err != nil {
-		return nil, err
-	}
-	logPolicy, err := awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name+"-worker-logging", &iam.RolePolicyArgs{Role: role.ID(), Policy: pulumi.Sprintf(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["logs:CreateLogStream","logs:PutLogEvents"],"Resource":[%q]}]}`, pulumi.Sprintf("%s:*", logs.Arn))}, children...)
-	if err != nil {
-		return nil, err
-	}
-	dependencies := []pulumi.Resource{access, logPolicy}
-	if a.HostPolicy != nil {
-		p, err := awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name+"-host-acceptance", &iam.RolePolicyArgs{Role: role.ID(), Policy: a.HostPolicy}, children...)
+	baseEnvironment := pulumi.StringMap{"VERIFIER_TABLE": a.Backend.TableName, "EMAIL_VERIFICATION_POLICY": pulumi.String(policyJSON), "HOST_ID": pulumi.String(a.HostID), "ISSUER": pulumi.String(a.Issuer)}
+	for _, task := range []worker.Task{worker.Email, worker.Signing, worker.Cleanup} {
+		env := pulumi.StringMap{}
+		for key, value := range baseEnvironment {
+			env[key] = value
+		}
+		env["VERIFICATION_MODE"] = pulumi.String(task)
+		switch task {
+		case worker.Email:
+			recipients, _ := json.Marshal(a.AllowedRecipients)
+			env["SECRET_ARN"], env["SENDER"], env["ALLOWED_RECIPIENTS"] = r.SecretARN, pulumi.String(a.Sender), pulumi.String(recipients)
+		case worker.Signing:
+			env["KEY_ARN"], env["KEY_ID"] = a.Backend.KeyARN, a.Backend.KeyID
+		}
+		var aliases taskAliases
+		if task == worker.Email {
+			aliases = taskAliases{Previous: name + "-worker", Legacy: a.Migration}
+		}
+		function, err := newScheduledTask(ctx, name+"-"+string(task), a.WorkerCode, env, capabilityPolicy(a.Backend, r.SecretARN, r.SenderARN, a.Sender, a.AllowedRecipients, string(task)), nil, aliases, children...)
 		if err != nil {
 			return nil, err
 		}
-		dependencies = append(dependencies, p)
+		switch task {
+		case worker.Email:
+			r.Email = function
+		case worker.Signing:
+			r.Signing = function
+		case worker.Cleanup:
+			r.Cleanup = function
+		}
 	}
-	environment := pulumi.StringMap{}
-	for k, v := range r.APIEnvironment {
-		environment[k] = v
-	}
-	for k, v := range a.WorkerEnvironment {
-		environment[k] = v
-	}
-	environment["KEY_ARN"], environment["KEY_ID"], environment["SENDER"] = a.Backend.KeyARN, a.Backend.KeyID, pulumi.String(a.Sender)
-	r.Worker, err = lambda.NewFunction(ctx, logical, &lambda.FunctionArgs{Name: physical, Role: role.Arn, Runtime: pulumi.String("provided.al2023"), Handler: pulumi.String("bootstrap"), Architectures: pulumi.StringArray{pulumi.String("arm64")}, MemorySize: pulumi.Int(256), Timeout: pulumi.Int(120), Code: a.WorkerCode, Environment: &lambda.FunctionEnvironmentArgs{Variables: environment}, LoggingConfig: &lambda.FunctionLoggingConfigArgs{LogFormat: pulumi.String("Text"), LogGroup: logs.Name}}, append(children, pulumi.DependsOn(dependencies))...)
-	if err != nil {
-		return nil, err
-	}
-	schedule, err := awsnames.NewAutoNamed(ctx, names.EventBridgeRule, cloudwatch.NewEventRule, name+"-worker", &cloudwatch.EventRuleArgs{ScheduleExpression: pulumi.String("rate(1 minute)")}, child("-worker", false)...)
-	if err != nil {
-		return nil, err
-	}
-	permissions := append([]pulumi.ResourceOption{}, children...)
-	if a.Migration != nil {
-		permissions = append(permissions, pulumi.Aliases([]pulumi.Alias{{Name: pulumi.String(strings.ReplaceAll(a.Migration.Prefix+"-worker-permission", ".", "-")), Parent: a.Migration.Parent}, {Name: pulumi.String(a.Migration.Prefix + "-worker-permission"), Parent: a.Migration.Parent}}))
-	}
-	permission, err := lambda.NewPermission(ctx, permissionName, &lambda.PermissionArgs{StatementId: pulumi.String(permissionName), Action: pulumi.String("lambda:InvokeFunction"), Function: r.Worker.Name, Principal: pulumi.String("events.amazonaws.com"), SourceArn: schedule.Arn}, permissions...)
-	if err != nil {
-		return nil, err
-	}
-	_, err = awsnames.NewAutoNamed(ctx, names.EventBridgeTarget, cloudwatch.NewEventTarget, name+"-worker-target", &cloudwatch.EventTargetArgs{Rule: schedule.Name, Arn: r.Worker.Arn, Input: pulumi.String(`{"action":"tick"}`), RetryPolicy: &cloudwatch.EventTargetRetryPolicyArgs{MaximumRetryAttempts: pulumi.Int(2), MaximumEventAgeInSeconds: pulumi.Int(120)}}, append(child("-worker-target", false), pulumi.DependsOn([]pulumi.Resource{permission}))...)
-	if err != nil {
-		return nil, err
-	}
-	if err = ctx.RegisterResourceOutputs(r, pulumi.Map{"secret_arn": r.SecretARN, "sender_arn": r.SenderARN, "worker_arn": r.Worker.Arn}); err != nil {
+	if err := ctx.RegisterResourceOutputs(r, pulumi.Map{"secret_arn": r.SecretARN, "sender_arn": r.SenderARN, "email_arn": r.Email.Function.Arn, "signing_arn": r.Signing.Function.Arn, "cleanup_arn": r.Cleanup.Function.Arn}); err != nil {
 		return nil, err
 	}
 	return r, nil
 }
 
-func verificationPolicy(b Backend, secret, sender pulumi.StringInput, address string, recipients []string, worker bool) pulumi.StringOutput {
+func capabilityPolicy(b Backend, secret, sender pulumi.StringInput, address string, recipients []string, task string) pulumi.StringOutput {
 	return pulumi.All(b.TableARN, b.KeyARN, secret, sender).ApplyT(func(x []any) (string, error) {
 		stmt := func(actions []string, resource any) map[string]any {
 			return map[string]any{"Effect": "Allow", "Action": actions, "Resource": []any{resource}}
 		}
-		statements := []any{stmt([]string{"dynamodb:GetItem", "dynamodb:PutItem"}, x[0]), stmt([]string{"secretsmanager:GetSecretValue"}, x[2])}
-		if worker {
+		actions := []string{"dynamodb:GetItem"}
+		if task != "status" {
+			actions = append(actions, "dynamodb:PutItem")
+		}
+		if worker.Task(task).Valid() {
+			actions = append(actions, "dynamodb:Scan")
+		}
+		statements := []any{stmt(actions, x[0])}
+		switch task {
+		case "start", "confirm":
+			statements = append(statements, stmt([]string{"secretsmanager:GetSecretValue"}, x[2]))
+		case string(worker.Email):
 			conditions := map[string]any{"StringEquals": map[string]any{"ses:FromAddress": address}}
 			if len(recipients) > 0 {
 				conditions["ForAllValues:StringEquals"] = map[string]any{"ses:Recipients": recipients}
 			}
 			mail := stmt([]string{"ses:SendEmail"}, x[3])
 			mail["Condition"] = conditions
-			statements = append(statements, stmt([]string{"dynamodb:Scan"}, x[0]), stmt([]string{"kms:Sign", "kms:GetPublicKey", "kms:DescribeKey"}, x[1]), mail)
+			statements = append(statements, stmt([]string{"secretsmanager:GetSecretValue"}, x[2]), mail)
+		case string(worker.Signing):
+			statements = append(statements, stmt([]string{"kms:Sign"}, x[1]))
+		case string(worker.Acceptance):
+			statements = append(statements, stmt([]string{"kms:GetPublicKey", "kms:DescribeKey"}, x[1]))
 		}
 		raw, err := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": statements})
 		return string(raw), err
 	}).(pulumi.StringOutput)
 }
 
-// GrantAPI attaches only the verification permissions needed by a host API.
-// Host storage and logging grants remain the application's responsibility.
-func (r *Runtime) GrantAPI(ctx *pulumi.Context, name string, role pulumi.StringInput, opts ...pulumi.ResourceOption) (*iam.RolePolicy, error) {
-	return awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name, &iam.RolePolicyArgs{Role: role, Policy: r.APIPolicy}, opts...)
+func validAPIAction(action string) bool {
+	return action == "start" || action == "confirm" || action == "status"
+}
+
+// APIEnvironmentFor omits proof-secret configuration from the read-only status function.
+func (r *Runtime) APIEnvironmentFor(action string) (pulumi.StringMap, error) {
+	if !validAPIAction(action) {
+		return nil, fmt.Errorf("invalid API action")
+	}
+	env := pulumi.StringMap{}
+	for key, value := range r.APIEnvironment {
+		if action != "status" || key != "SECRET_ARN" {
+			env[key] = value
+		}
+	}
+	env["VERIFICATION_MODE"] = pulumi.String(action)
+	return env, nil
+}
+
+// GrantAPI scopes each API function independently; status has no write or secret access.
+func (r *Runtime) GrantAPI(ctx *pulumi.Context, name, action string, role pulumi.StringInput, opts ...pulumi.ResourceOption) (*iam.RolePolicy, error) {
+	if !validAPIAction(action) {
+		return nil, fmt.Errorf("invalid API action")
+	}
+	return awsnames.NewAutoNamed(ctx, names.IAMInlinePolicy, iam.NewRolePolicy, name, &iam.RolePolicyArgs{Role: role, Policy: capabilityPolicy(r.backend, r.SecretARN, r.SenderARN, "", nil, action)}, opts...)
 }

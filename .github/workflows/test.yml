@@ -22,6 +22,7 @@ jobs:
         working-directory: tools/deploy
       - run: ./deploy.sh --action build
       - run: python3 scripts/testhost-client.py --help
+      - run: python3 -m unittest discover -s scripts -p '*_test.py'
   infrastructure:
     runs-on: ubuntu-latest
     steps:

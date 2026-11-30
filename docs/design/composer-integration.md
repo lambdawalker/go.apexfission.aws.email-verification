@@ -9,9 +9,10 @@ The isolated test-host Pulumi entry point also uses `composer.Application`.
 It registers the verifier and the test host as features, binds their
 verification contract with `Application.Inject`, and deploys the plan through
 the Composer Pulumi adapter. The test-host repository owns the Pulumi component
-factory that builds the host-specific API Lambda and mobile API. It consumes
+factory that builds separate start/confirm/status Lambdas and the mobile API. It consumes
 the public `infrastructure.NewRuntime` component for verification secrets, SES
-and the separately permissioned worker. Composer's `deploycli` module provides
+and separate email/signing/cleanup workers. `NewAcceptance` deploys the host's
+acceptance adapter under its own parent. Composer's `deploycli` module provides
 the shared deployment wizard.
 
 ## Ownership and contract
@@ -100,12 +101,14 @@ no cloud resources. This is not a live AWS deployment or an IAM authorization te
 `domain` and `policyJSON` configuration, plus the parent AWS provider settings.
 It provisions only verifier storage/signing, not a usable email service. No cloud
 update was executed to validate this change. The optional runtime below supplies
-SES, scoped IAM and a bounded worker.
+SES, scoped IAM and separate bounded email/signing/cleanup workers.
 Archive/legal-hold publication, rotation, production work indexing, monitoring
 and host business integration remain explicit production work.
 
 ## Optional runtime composition
 
 The storage/signing contract above remains compatible. Add `NewRuntime` for
-reusable worker/email provisioning and `Runtime.GrantAPI` for scoped API access.
+reusable email/signing/cleanup provisioning. Use `NewAcceptance` under the host
+parent for its acceptance adapter, and `Runtime.GrantAPI` with an explicit action
+for each dedicated API function.
 See [Reusable AWS feature](reusable-feature.md) for integration and migration.
