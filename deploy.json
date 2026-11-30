@@ -50,9 +50,9 @@
     "apexfission:email-verification:TestHost": "testhost.app"
   },
   "ArtifactAttachments": {
-    "testhost-app-demo-permission-confirm": "testhost-app-confirm-lambda",
+    "testhost-app-demo-confirm-permission": "testhost-app-confirm-lambda",
     "testhost-app-demo-permission-start": "testhost-app-start-lambda",
-    "testhost-app-demo-permission-status": "testhost-app-status-lambda",
+    "testhost-app-demo-status-permission": "testhost-app-status-lambda",
     "testhost.app-demo-android": "testhost.app-demo-users",
     "testhost.app-demo-auth": "testhost.app-demo-api",
     "testhost.app-demo-confirm": "testhost.app-demo-api",
@@ -112,8 +112,8 @@
     "testhost.app-demo-confirm": "Routes requests that confirm a verification link or code.",
     "testhost.app-demo-status": "Routes requests that check a verification transaction's status.",
     "testhost-app-demo-permission-start": "Allows only the start API route to invoke its Lambda.",
-    "testhost-app-demo-permission-confirm": "Allows only the confirm API route to invoke its Lambda.",
-    "testhost-app-demo-permission-status": "Allows only the status API route to invoke its Lambda.",
+    "testhost-app-demo-confirm-permission": "Allows only the confirm API route to invoke its Lambda.",
+    "testhost-app-demo-status-permission": "Allows only the status API route to invoke its Lambda.",
     "testhost.app-demo-certificate": "Requests a TLS certificate for the environment-specific mobile API hostname.",
     "testhost.app-demo-certificate-dns": "Publishes the DNS challenge used to validate the mobile API certificate.",
     "testhost.app-demo-domain-validated": "Waits for DNS validation before the mobile API certificate is used.",

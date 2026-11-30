@@ -142,6 +142,12 @@ signing, cleanup and acceptance are new functions. The old worker's host-storage
 policy is removed. API Gateway routes retain their URLs, Cognito authorization and
 payload formats, and each now targets its dedicated function/invocation permission.
 
+The saved plan may show new email, confirm and status invocation grants and
+deletions of the obsolete grants. The EventBridge target and API routes wait for
+their dedicated grants before switching. If a previous saved plan failed on
+`verification-runtime-email-permission`, generate a fresh preview with the updated
+code so the plan records the separate creates and deletes.
+
 Host/verifier tables, signing key, sender and proof-secret resources keep their
 identities. Existing aliases from older host-owned resources remain supported.
 Review the saved preview against the existing stack: durable storage/key/secret
