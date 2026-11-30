@@ -29,7 +29,7 @@ func (m *mailbox) Send(_ context.Context, _ string, p v.Proofs) error {
 
 type fixture struct {
 	app            *App
-	worker         *worker.Worker
+	workers        map[worker.Task]*worker.Worker
 	source         worker.Source
 	mail           *mailbox
 	host, verifier *storage.Memory
@@ -69,10 +69,27 @@ func (f *fixture) restart(t *testing.T) {
 	if f.source == nil {
 		f.source = &pages{}
 	}
-	f.worker, e = worker.New(worker.Settings{Service: svc, Protector: protector, Mailer: f.mail, Signer: v.LocalSigner{ID: "test-key", Key: f.key}, Deliver: worker.InProcess(svc, host, "test-issuer", trust), Source: f.source, CursorStore: f.verifier, HostID: "test", Issuer: "test-issuer", Policy: policy, Now: clock})
-	if e != nil {
-		t.Fatal(e)
+	processor, err := v.NewProcessor(f.verifier, policy, clock)
+	if err != nil {
+		t.Fatal(err)
 	}
+	f.workers = map[worker.Task]*worker.Worker{}
+	for _, task := range []worker.Task{worker.Email, worker.Signing, worker.Acceptance, worker.Cleanup} {
+		settings := worker.Settings{Task: task, Service: processor, Source: f.source, CursorStore: f.verifier, HostID: "test", Issuer: "test-issuer", Policy: policy, Now: clock}
+		switch task {
+		case worker.Email:
+			settings.Protector, settings.Mailer = protector, f.mail
+		case worker.Signing:
+			settings.Signer = v.LocalSigner{ID: "test-key", Key: f.key}
+		case worker.Acceptance:
+			settings.Deliver = worker.InProcess(processor, host, "test-issuer", trust)
+		}
+		f.workers[task], err = worker.New(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 }
 func (f *fixture) tx(t *testing.T) v.Transaction {
 	t.Helper()
@@ -99,7 +116,7 @@ func TestEndToEndAcrossRestarts(t *testing.T) {
 	if again.Code != "" || f.tx(t).ID != first.ID {
 		t.Fatal("retry recreated transaction")
 	}
-	if e = f.worker.Step(ctx, f.tx(t)); e != nil {
+	if e = f.step(ctx, f.tx(t)); e != nil {
 		t.Fatal(e)
 	}
 	if f.mail.calls != 1 || len(f.mail.proof.Code) != 6 {
@@ -114,18 +131,18 @@ func TestEndToEndAcrossRestarts(t *testing.T) {
 	if confirmed.Code != "" {
 		t.Fatal(confirmed)
 	}
-	if e = f.worker.Step(ctx, f.tx(t)); e != nil {
+	if e = f.step(ctx, f.tx(t)); e != nil {
 		t.Fatal(e)
 	}
 	f.restart(t)
-	if e = f.worker.Step(ctx, f.tx(t)); e != nil {
+	if e = f.step(ctx, f.tx(t)); e != nil {
 		t.Fatal(e)
 	}
 	status, _ := f.app.Handle(ctx, Input{Action: "status", Operation: f.input.Operation})
 	if !status.Accepted || status.State != "acknowledged" {
 		t.Fatal(status)
 	}
-	if e = f.worker.Step(ctx, f.tx(t)); e != nil {
+	if e = f.step(ctx, f.tx(t)); e != nil {
 		t.Fatal(e)
 	}
 	if f.mail.calls != 1 {
@@ -171,13 +188,13 @@ func TestWorkerCursorSurvivesRestart(t *testing.T) {
 	p := &pages{}
 	f.source = p
 	f.restart(t)
-	if e := f.worker.Tick(context.Background()); e != nil {
+	if e := f.workers[worker.Email].Tick(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	f.restart(t)
 	f.source = p
 	f.restart(t)
-	if e := f.worker.Tick(context.Background()); e != nil {
+	if e := f.workers[worker.Email].Tick(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	if len(p.cursors) != 40 || p.cursors[20] != "next-page" {
@@ -193,7 +210,7 @@ func TestRecipientAndClientProofRequired(t *testing.T) {
 		t.Fatal(out)
 	}
 	f.app.Handle(context.Background(), f.input)
-	f.worker.Step(context.Background(), f.tx(t))
+	f.step(context.Background(), f.tx(t))
 	out, _ = f.app.Handle(context.Background(), Input{Action: "confirm", Operation: in.Operation, Code: f.mail.proof.Code})
 	if out.Code != "invalid" {
 		t.Fatal("code alone confirmed")
@@ -242,14 +259,14 @@ func TestWorkerFailureDoesNotAcknowledgeEvidence(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	f.app.Handle(ctx, f.input)
-	f.worker.Step(ctx, f.tx(t))
+	f.step(ctx, f.tx(t))
 	f.app.Handle(ctx, Input{Action: "confirm", Operation: f.input.Operation, Secret: f.secret, Code: f.mail.proof.Code})
-	f.worker.Step(ctx, f.tx(t))
+	f.step(ctx, f.tx(t))
 	// Simulate the application denying this operation before worker acceptance.
 	if err := f.app.Host.Block(ctx, f.app.HostID, f.input.Operation); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.worker.Step(ctx, f.tx(t)); err == nil {
+	if err := f.step(ctx, f.tx(t)); err == nil {
 		t.Fatal("blocked operation accepted")
 	}
 	if tx := f.tx(t); tx.State != "ready" || tx.Assertion == "" {
@@ -260,14 +277,58 @@ func TestWorkerRejectsAPIEventsAndCrossHostWork(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	for _, raw := range []string{`{"action":"start"}`, `{"action":"tick","operation":"client-input"}`, `{"version":"2.0","body":"{}"}`} {
-		if _, err := f.worker.Handle(ctx, json.RawMessage(raw)); err == nil {
+		if _, err := f.workers[worker.Email].Handle(ctx, json.RawMessage(raw)); err == nil {
 			t.Fatal("worker accepted API event")
 		}
 	}
 	f.app.Handle(ctx, f.input)
 	tx := f.tx(t)
 	tx.Request.Host = "another-host"
-	if err := f.worker.Step(ctx, tx); err != v.ErrInvalid || f.mail.calls != 0 {
+	if err := f.step(ctx, tx); err != v.ErrInvalid || f.mail.calls != 0 {
 		t.Fatal("worker crossed host boundary")
+	}
+}
+
+// Simulate independent schedules against the same observed transaction. Every
+// worker sees only its own phase, just as separately deployed Lambdas would.
+func (f *fixture) step(ctx context.Context, tx v.Transaction) error {
+	for _, task := range []worker.Task{worker.Email, worker.Signing, worker.Acceptance, worker.Cleanup} {
+		if err := f.workers[task].Step(ctx, tx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Status must work with no proof service or write-capable storage.
+type readOnlyStore struct {
+	storage.Store
+	t *testing.T
+}
+
+func (s readOnlyStore) CompareAndSwap(context.Context, string, uint64, []byte) error {
+	s.t.Fatal("status attempted a write")
+	return v.ErrInvalid
+}
+
+func TestStatusUsesOnlySecretFreeReads(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if out, err := f.app.Handle(ctx, f.input); err != nil || out.Code != "" {
+		t.Fatalf("start: %+v %v", out, err)
+	}
+	hostStore := readOnlyStore{Store: f.host, t: t}
+	reader, err := v.NewProcessor(readOnlyStore{Store: f.verifier, t: t}, f.app.Policy, f.app.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := v.NewHost(hostStore, f.app.Policy, f.app.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := &App{Reader: reader, Host: host, Store: hostStore, HostID: f.app.HostID, Now: f.app.Now}
+	out, err := status.Handle(ctx, Input{Action: "status", Operation: f.input.Operation})
+	if err != nil || out.Code != "" || out.State != "pending" || out.Accepted {
+		t.Fatalf("status: %+v %v", out, err)
 	}
 }

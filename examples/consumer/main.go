@@ -59,18 +59,30 @@ func main() {
 	pk, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(e)
 	// A separately constructed service represents the worker process.
-	service, e := v.NewService(verifierStore, cfg, now, secret)
+	service, e := v.NewProcessor(verifierStore, cfg, now)
 	check(e)
 	keys := trust{v.KeyTrust{Public: &pk.PublicKey, State: "active", SigningFrom: start.Add(-time.Hour), SigningUntil: start.Add(time.Hour), AcceptUntil: start.Add(2 * time.Hour), CheckedAt: now()}}
 	source := transactionSource{service: service, request: r}
-	w, e := worker.New(worker.Settings{Service: service, Protector: protector, Mailer: m, Signer: v.LocalSigner{ID: "demo-key", Key: pk},
-		Deliver: worker.InProcess(service, h, "demo-issuer", func(context.Context) (v.Trust, error) { return keys, nil }), Source: source, CursorStore: verifierStore, HostID: r.Host, Issuer: "demo-issuer", Policy: cfg})
-	check(e)
-	check(w.Tick(ctx)) // sends pending mail
+	workers := map[worker.Task]*worker.Worker{}
+	for _, task := range []worker.Task{worker.Email, worker.Signing, worker.Acceptance, worker.Cleanup} {
+		settings := worker.Settings{Task: task, Service: service, Source: source, CursorStore: verifierStore, HostID: r.Host, Issuer: "demo-issuer", Policy: cfg}
+		switch task {
+		case worker.Email:
+			settings.Protector, settings.Mailer = protector, m
+		case worker.Signing:
+			settings.Signer = v.LocalSigner{ID: "demo-key", Key: pk}
+		case worker.Acceptance:
+			settings.Deliver = worker.InProcess(service, h, "demo-issuer", func(context.Context) (v.Trust, error) { return keys, nil })
+		}
+		workers[task], e = worker.New(settings)
+		check(e)
+	}
+	check(workers[worker.Email].Tick(ctx))
 	_, e = s.Confirm(ctx, r.Host, r.Operation, tx.ID, a, "", m.proof.Code)
 	check(e)
-	check(w.Tick(ctx)) // signs confirmed evidence
-	check(w.Tick(ctx)) // host acceptance and durable acknowledgment
+	check(workers[worker.Signing].Tick(ctx))
+	check(workers[worker.Acceptance].Tick(ctx))
+	check(workers[worker.Cleanup].Tick(ctx))
 	token, e := h.IssueStatus(ctx, r.Host, r.Operation)
 	check(e)
 	progress, e := h.Status(ctx, r.Host, r.Operation, token)
@@ -79,7 +91,7 @@ func main() {
 }
 
 type transactionSource struct {
-	service *v.Service
+	service *v.Processor
 	request v.Request
 }
 

@@ -7,7 +7,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	ddb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
+	v "github.com/lambdawalker/go.apexfission.aws.email-verification"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 	"strings"
 	"testing"
 )
@@ -67,5 +69,33 @@ func TestConfigurationFailsBeforeReadingSecrets(t *testing.T) {
 	_, err = FromEnvironment(func(string) string { return "" })
 	if err == nil {
 		t.Fatal("missing policy silently defaulted")
+	}
+}
+
+type emptyWorkerSource struct{}
+
+func (emptyWorkerSource) Scan(context.Context, string) ([]v.Transaction, string, error) {
+	return nil, "", nil
+}
+
+func TestNonMailWorkersInitializeWithoutSecrets(t *testing.T) {
+	for _, task := range []worker.Task{worker.Signing, worker.Acceptance, worker.Cleanup} {
+		t.Run(string(task), func(t *testing.T) {
+			s := WorkerSettings{Task: task, Table: "verifier", HostID: "host", Issuer: "issuer", Policy: config.Defaults(), Source: emptyWorkerSource{}}
+			c := WorkerClients{Dynamo: fakeDynamo{}}
+			if task == worker.Signing {
+				c.Signer = v.LocalSigner{}
+			}
+			if task == worker.Acceptance {
+				s.Acceptance = func(*v.Processor) worker.Delivery { return func(context.Context, v.Transaction) error { return nil } }
+			}
+			if _, err := NewWorker(context.Background(), s, c); err != nil {
+				t.Fatalf("%s needed another task's configuration: %v", task, err)
+			}
+			c.Secrets = &fakeSecret{}
+			if _, err := NewWorker(context.Background(), s, c); err == nil {
+				t.Fatal("unrelated secret capability accepted")
+			}
+		})
 	}
 }

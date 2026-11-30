@@ -2,11 +2,10 @@ package testhost
 
 import (
 	"context"
-	"errors"
 	"os"
+	"strings"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
@@ -14,51 +13,71 @@ import (
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/awsruntime"
 	store "github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/dynamodb"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/kmstrust"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 )
 
-// Only the demo selects its host table, fixed recipient, identity and trust policy.
-func initialize(ctx context.Context) (*App, *awsruntime.Runtime, aws.Config, error) {
-	s, err := awsruntime.FromEnvironment(os.Getenv)
-	if err != nil {
-		return nil, nil, aws.Config{}, err
+func FromEnvironment(ctx context.Context, action string) (*App, error) {
+	if action != "start" && action != "confirm" && action != "status" {
+		return nil, v.ErrInvalid
 	}
-	hostTable, hostID, recipient := os.Getenv("HOST_TABLE"), os.Getenv("HOST_ID"), os.Getenv("RECIPIENT")
-	if hostTable == "" || hostTable == s.Table || hostID == "" || recipient == "" || s.Policy.TimeoutSeconds > 30 {
-		return nil, nil, aws.Config{}, v.ErrInvalid
-	}
-	cfg, err := awsconfig.LoadDefaultConfig(ctx)
-	if err != nil {
-		return nil, nil, cfg, err
-	}
-	runtime, err := awsruntime.NewAWS(ctx, s, cfg)
-	if err != nil {
-		return nil, nil, cfg, err
-	}
-	hostStore := store.Store{Client: dynamodb.NewFromConfig(cfg), Table: hostTable}
-	host, err := v.NewHost(hostStore, s.Policy, time.Now)
-	if err != nil {
-		return nil, nil, cfg, err
-	}
-	app := &App{Host: host, Service: runtime.Service, Store: hostStore, Protector: runtime.Protector, Policy: s.Policy, HostID: hostID, Recipient: recipient, Now: time.Now}
-	return app, runtime, cfg, nil
-}
-func FromEnvironment(ctx context.Context) (*App, error) {
-	app, _, _, err := initialize(ctx)
-	return app, err
-}
-func WorkerFromEnvironment(ctx context.Context) (*worker.Worker, error) {
-	app, runtime, cfg, err := initialize(ctx)
+	policy, err := config.Load(strings.NewReader(os.Getenv("EMAIL_VERIFICATION_POLICY")))
 	if err != nil {
 		return nil, err
 	}
-	arn, id, sender := os.Getenv("KEY_ARN"), os.Getenv("KEY_ID"), os.Getenv("SENDER")
-	if arn == "" || id == "" || sender == "" {
-		return nil, errors.New("missing worker configuration")
+	hostTable, table, hostID := os.Getenv("HOST_TABLE"), os.Getenv("VERIFIER_TABLE"), os.Getenv("HOST_ID")
+	if hostTable == "" || table == "" || hostTable == table || hostID == "" {
+		return nil, v.ErrInvalid
 	}
-	issuer := "urn:email-verification:test:" + app.HostID
-	trust := func(ctx context.Context) (v.Trust, error) {
-		return kmstrust.Load(ctx, kms.NewFromConfig(cfg), arn, issuer, app.Policy)
+	cfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return runtime.NewWorker(cfg, awsruntime.WorkerSettings{HostID: app.HostID, Issuer: issuer, KeyARN: arn, KeyID: id, Sender: sender, AllowedRecipients: []string{app.Recipient}, Deliver: worker.InProcess(app.Service, app.Host, issuer, trust)})
+	client := dynamodb.NewFromConfig(cfg)
+	hostStore := store.Store{Client: client, Table: hostTable}
+	host, err := v.NewHost(hostStore, policy, time.Now)
+	if err != nil {
+		return nil, err
+	}
+	app := &App{Host: host, Store: hostStore, Policy: policy, HostID: hostID, Recipient: os.Getenv("RECIPIENT"), Now: time.Now}
+	if action == "status" {
+		app.Reader, err = v.NewProcessor(store.Store{Client: client, Table: table}, policy, time.Now)
+		return app, err
+	}
+	runtime, err := awsruntime.NewAWS(ctx, awsruntime.Settings{Table: table, SecretARN: os.Getenv("SECRET_ARN"), Policy: policy}, cfg)
+	if err != nil {
+		return nil, err
+	}
+	app.Service, app.Reader = runtime.Service, runtime.Service
+	if action == "start" {
+		app.Protector = runtime.Protector
+	}
+	return app, nil
+}
+
+// Acceptance belongs to the host application: it selects the host store and
+// trusted signing key, then supplies its acceptance adapter to the public runner.
+func AcceptanceFromEnvironment(ctx context.Context) (*worker.Worker, error) {
+	s, err := awsruntime.WorkerSettingsFromEnvironment(worker.Acceptance, os.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	hostTable := os.Getenv("HOST_TABLE")
+	if hostTable == "" || hostTable == s.Table || s.KeyARN == "" {
+		return nil, v.ErrInvalid
+	}
+	cfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	host, err := v.NewHost(store.Store{Client: dynamodb.NewFromConfig(cfg), Table: hostTable}, s.Policy, time.Now)
+	if err != nil {
+		return nil, err
+	}
+	s.Acceptance = func(processor *v.Processor) worker.Delivery {
+		return worker.InProcess(processor, host, s.Issuer, func(ctx context.Context) (v.Trust, error) {
+			return kmstrust.Load(ctx, kms.NewFromConfig(cfg), s.KeyARN, s.Issuer, s.Policy)
+		})
+	}
+	return awsruntime.NewAWSWorker(ctx, cfg, s)
 }

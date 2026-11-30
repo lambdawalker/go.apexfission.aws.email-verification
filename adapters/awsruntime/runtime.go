@@ -13,15 +13,10 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	ddb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
-	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
-	"github.com/aws/aws-sdk-go-v2/service/sesv2"
 	v "github.com/lambdawalker/go.apexfission.aws.email-verification"
 	store "github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/dynamodb"
-	"github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/kmssigner"
-	"github.com/lambdawalker/go.apexfission.aws.email-verification/adapters/sesmailer"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
-	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 )
 
 type Settings struct {
@@ -118,28 +113,4 @@ func decodeKeys(raw string) ([]byte, []byte, error) {
 		return nil, nil, v.ErrInvalid
 	}
 	return h, e, nil
-}
-
-type WorkerSettings struct {
-	HostID, Issuer, KeyARN, KeyID, Sender string
-	AllowedRecipients                     []string
-	Render                                sesmailer.Renderer
-	Deliver                               worker.Delivery
-	// Optional durable source. The default is a bounded scan for small workloads.
-	Source   worker.Source
-	MaxPages int
-}
-
-func (r *Runtime) NewWorker(c aws.Config, s WorkerSettings) (*worker.Worker, error) {
-	if s.KeyARN == "" || s.KeyID == "" || s.Sender == "" {
-		return nil, v.ErrInvalid
-	}
-	source := s.Source
-	if source == nil {
-		source = store.Scanner{Client: ddb.NewFromConfig(c), Table: r.Store.Table}
-	}
-	return worker.New(worker.Settings{Service: r.Service, Protector: r.Protector,
-		Mailer: sesmailer.Mailer{Client: sesv2.NewFromConfig(c), Sender: s.Sender, AllowedRecipients: s.AllowedRecipients, Render: s.Render},
-		Signer: kmssigner.Signer{Client: kms.NewFromConfig(c), ARN: s.KeyARN, ID: s.KeyID}, Deliver: s.Deliver,
-		Source: source, CursorStore: r.Store, HostID: s.HostID, Issuer: s.Issuer, Policy: r.policy, MaxPages: s.MaxPages})
 }
