@@ -222,12 +222,11 @@ sequenceDiagram
 - No TTL or automatic record deletion is enabled. Expired email secrets are
   purged by the worker; operational tombstone cleanup and uncertain-outcome
   investigation are still separate production work. Host acceptance remains stored.
-- Tables, signing key and secret are protected against accidental Pulumi deletion.
-  To stop recurring work, disable the stack's EventBridge rule or destroy the
-  disposable compute after review. A full teardown requires explicit removal of
-  resource protection, then `pulumi destroy`; Secrets Manager and KMS retain their
-  configured recovery/deletion delays. Do not weaken the production key-retention
-  rules merely to clean up a test stack.
+- The tables, signing key and proof secret are protected during deployment.
+  [Remove this environment](test-host-discovery.md#publish-test-hosts) clears
+  that protection after the typed confirmation and destroys the managed
+  resources. AWS schedules Secrets Manager and KMS deletion according to their
+  configured recovery and deletion windows.
 
 ## Evidence
 

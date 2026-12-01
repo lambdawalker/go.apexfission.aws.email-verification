@@ -64,17 +64,32 @@ issue and rerun deploy. The last published entry stays available until a
 successful replacement or a confirmed retirement.
 
 The **Remove this environment** action retires the selected environment's
-entry and destroys its stack. **Remove All Environments and Index** in the
-main menu first verifies the existing shared S3 backend and `shared` discovery
-stack. Enter that index backend URL and its Pulumi passphrase. In the browser,
-the three-step review lists all saved environment stacks and the index. Type
+entry, clears Pulumi protection on its managed resources, and destroys them.
+The terminal launcher supports the same action:
+
+```sh
+./deploy.sh --terminal --action destroy --environment dev
+```
+
+Use the saved AWS target and Pulumi passphrase. If this checkout has no saved
+directory settings for the environment, also pass its original
+`--discovery-index` and `--discovery-region`. For Cloudflare-managed DNS, use
+a token with edit access to the environment's DNS zone.
+
+**Remove All Environments and Index** in the main menu verifies the existing
+shared S3 backend and `shared` discovery stack. Enter that index backend URL
+and its Pulumi passphrase. If the index uses Cloudflare, supply a token for
+its zone. The three-step browser review lists all saved environment stacks
+and the index. Type
 the project name at the final step to approve the listed targets. The terminal
 asks for the project name and then each stack name. Composer retires each
 environment before destroying its stack and destroys the shared index last.
 If a stack cannot be removed, the wizard stops before removing the index so
-the remaining environments can be recovered and retried. GitHub deployment
-settings can be removed per selected environment using the separate
-**Remove GitHub configuration** card.
+the remaining environments can be recovered and retried. Reconcile any
+pending Pulumi operations before retrying. The empty stacks and their S3 state
+backends remain available for a subsequent deploy. To also remove the
+environment's GitHub deployment settings, use the separate **Remove GitHub
+configuration** card.
 
 ## Connect the Android demo
 
