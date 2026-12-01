@@ -59,6 +59,8 @@ are checked against the signed-in account and verified S3 state.
 
 Nonsecret records live under `~/.infra-composer/<project>/environments/<environment>/`.
 Repository `.deploy/` holds identity/flag snapshots and an encrypted local vault.
+In the browser, **Settings → Deployment folders** opens those locations for the
+selected environment, along with its reports, builds, and Pulumi project folders.
 The vault uses PBKDF2 and AES-GCM with random salt/nonce; its unlock password is
 never saved. The Pulumi passphrase is passed through the process environment.
 Keep backups of the vault, unlock password, state URL and Pulumi passphrase.
