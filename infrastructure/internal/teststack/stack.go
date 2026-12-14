@@ -3,9 +3,11 @@ package teststack
 
 import (
 	"archive/zip"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/mail"
+	"regexp"
 	"strings"
 
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
@@ -27,6 +29,7 @@ import (
 const kind = "apexfission:email-verification:TestHost"
 
 type Settings struct {
+	Project, Environment               string
 	Domain, Sender, Recipient, Archive string
 	Policy                             config.Config
 	Mobile                             MobileSettings
@@ -60,14 +63,40 @@ func (s Settings) Validate() error {
 	}
 	return fmt.Errorf("Lambda ZIP must contain bootstrap")
 }
+
+var deploymentName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
+
+// Match the pinned Composer deployment registry. Never adopt a stack just
+// because its suffix happens to match the requested environment.
+func (s Settings) scope(project, stack string) (ownership.Metadata, error) {
+	m := ownership.Metadata{Application: project, Feature: "verification"}
+	if s.Project == "" && s.Environment == "" && !s.Mobile.Named && s.Mobile.Hostname == "" && strings.HasPrefix(stack, "test-") {
+		m.Environment, m.Domain, m.Deployment, m.Owner = stack, s.Domain, project+"-"+stack, "email-verification-testhost"
+		return m, m.Validate()
+	}
+	if len(s.Project) > 120 || !deploymentName.MatchString(s.Project) || !demoEnvironment.MatchString(s.Environment) || s.Environment == "prod" || s.Environment == "production" {
+		return m, fmt.Errorf("test host requires a dedicated test-* stack or a named non-production deployment")
+	}
+	suffix := s.Project[strings.LastIndexAny(s.Project, ".-")+1:]
+	digest := sha256.Sum256([]byte(s.Project))
+	slug := fmt.Sprintf("%s-%x", suffix[:min(12, len(suffix))], digest[:6])
+	if stack != slug+"-"+s.Environment || s.Mobile.Hostname != "env-"+s.Environment+"-"+slug+"."+s.Mobile.BaseDomain || s.Mobile.DNSZone != s.Mobile.BaseDomain {
+		return m, fmt.Errorf("stack or API hostname does not match the named deployment")
+	}
+	// Composer supplies the full repository owner through AWS default tags.
+	m.Environment, m.Domain, m.Deployment = s.Environment, s.Mobile.BaseDomain, stack
+	return m, m.Validate()
+}
+
 func Deploy(ctx *pulumi.Context, s Settings) error {
-	if !strings.HasPrefix(ctx.Stack(), "test-") {
-		return fmt.Errorf("test host requires a dedicated test-* stack")
+	meta, err := s.scope(ctx.Project(), ctx.Stack())
+	if err != nil {
+		return err
 	}
 	if err := s.Validate(); err != nil {
 		return err
 	}
-	s.Mobile = s.Mobile.withOwnershipDefaults(s.Domain)
+	s.Mobile = s.Mobile.withOwnershipDefaults(meta.Domain)
 	var mobileHost string
 	if s.Mobile.BaseDomain != "" {
 		var err error
@@ -95,20 +124,24 @@ func Deploy(ctx *pulumi.Context, s Settings) error {
 	if e = app.Inject("testhost", "verification", "verification", "infrastructure"); e != nil {
 		return e
 	}
-	plan, e := app.Plan(composer.Environment{Name: ctx.Stack()})
+	plan, e := app.Plan(composer.Environment{Name: meta.Environment})
 	if e != nil {
 		return e
 	}
-	if _, e = feature.Configuration(ctx.Stack(), "testhost", "testhost-role", "deployment-role", s.Policy); e != nil {
+	if _, e = feature.Configuration(meta.Environment, "testhost", "testhost-role", "deployment-role", s.Policy); e != nil {
 		return e
 	}
 	group, e := infra.NewFeatureGroup(ctx, "email-verification")
 	if e != nil {
 		return e
 	}
-	_, e = infra.Deploy(ctx, plan, ownership.Metadata{Application: ctx.Project(), Environment: ctx.Stack(), Domain: s.Domain, Feature: "verification", Deployment: ctx.Project() + "-" + ctx.Stack(), Owner: "email-verification-testhost"}, adapter.Registry{kind: factory(s, mobileHost, group)}, group.ChildOptions()...)
+	_, e = infra.Deploy(ctx, plan, meta, adapter.Registry{kind: factory(s, mobileHost, group)}, group.ChildOptions()...)
+	if e == nil && s.Project != "" {
+		ctx.Export("deploymentIdentity", pulumi.String(s.Project+"-"+s.Environment))
+	}
 	return e
 }
+
 func factory(s Settings, mobileHost string, group *infra.FeatureGroup) adapter.Factory {
 	return func(ctx *pulumi.Context, name string, in pulumi.Map, opts ...pulumi.ResourceOption) (adapter.Registered, error) {
 		ctx, err := awslabels.ForFeature(ctx, "testhost")

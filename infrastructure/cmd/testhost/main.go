@@ -17,7 +17,8 @@ func main() {
 			return e
 		}
 		return teststack.Deploy(ctx, teststack.Settings{
-			Domain: c.Require("domain"), Sender: c.Require("sender"), Recipient: c.Require("recipient"),
+			Project: c.Get("deploymentProject"), Environment: c.Get("deploymentEnvironment"),
+			Domain: c.Get("domain"), Sender: c.Require("sender"), Recipient: c.Require("recipient"),
 			Archive: c.Require("archive"), Policy: policy,
 			Mobile: mobileSettings(c.Get),
 		})
@@ -25,6 +26,17 @@ func main() {
 }
 
 func mobileSettings(get func(string) string) teststack.MobileSettings {
+	if get("deploymentDomain") != "" || get("deploymentHostname") != "" || get("deploymentDNSProvider") != "" || get("deploymentDNSZoneID") != "" {
+		zoneID := get("deploymentDNSZoneID")
+		if get("deploymentDNSProvider") == "cloudflare" {
+			zoneID = strings.ToLower(zoneID)
+		}
+		return teststack.MobileSettings{
+			Named: true, BaseDomain: get("deploymentDomain"), Hostname: get("deploymentHostname"),
+			DNSProvider: get("deploymentDNSProvider"), DNSZone: get("deploymentDomain"),
+			DNSZoneID: zoneID,
+		}
+	}
 	s := teststack.MobileSettings{
 		BaseDomain: get("mobileBaseDomain"),
 		DNSZone:    get("mobileDNSZone"),

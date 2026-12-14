@@ -1,10 +1,10 @@
 module github.com/lambdawalker/go.apexfission.aws.email-verification/tools/deploy
 
-go 1.25.0
+go 1.27.3
 
 tool github.com/lambdawalker/go.infra.composer/deploycli/cmd/infra-deploy
 
-require github.com/lambdawalker/go.infra.composer v0.0.0-20261130194923-c340a82addf8
+require github.com/lambdawalker/go.infra.composer v0.0.0-20261214212145-21ed6b45dd69
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.36.3 // indirect
@@ -20,8 +20,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.29.1 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sts v1.33.17 // indirect
 	github.com/aws/smithy-go v1.22.2 // indirect
-	github.com/charmbracelet/x/term v0.2.1 // indirect
-	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261201183518-8d94cff6147c // indirect
-	golang.org/x/sys v0.36.0 // indirect
+	github.com/charmbracelet/x/term v0.2.2 // indirect
+	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261214212145-21ed6b45dd69 // indirect
+	github.com/lambdawalker/go.infra.composer/standardindex v0.0.0-20261211043627-a72e251fc91b // indirect
+	golang.org/x/sys v0.49.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

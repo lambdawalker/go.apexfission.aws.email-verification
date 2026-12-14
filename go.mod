@@ -10,7 +10,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/kms v1.38.0
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.35.0
 	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.40.0
-	github.com/lambdawalker/go.infra.composer v0.0.0-20261103235125-ad4cfd268616
+	github.com/lambdawalker/go.infra.composer v0.0.0-20261214212145-21ed6b45dd69
 )
 
 require (

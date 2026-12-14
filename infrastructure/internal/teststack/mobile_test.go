@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 )
 
@@ -210,5 +211,70 @@ func TestExplicitCloudflareZoneSkipsLookup(t *testing.T) {
 	got, err := settings.resolveDNSZone(nil, "dev.example.test")
 	if err != nil || got != settings {
 		t.Fatalf("explicit zone changed: %+v, %v", got, err)
+	}
+}
+
+func TestNamedDeployment(t *testing.T) {
+	const stack = "lion-bc6955ac75f7-qa"
+	const host = "env-qa-lion-bc6955ac75f7.example.test"
+	s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: host, BaseDomain: "example.test", DNSZone: "example.test", DNSProvider: "route53"}}
+	m := &mocks{}
+	err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", stack, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, r := range m.rows {
+		if r.TypeToken == "aws:apigatewayv2/domainName:DomainName" {
+			found = r.Inputs["domainName"].StringValue() == host
+		}
+	}
+	if !found {
+		t.Fatal("missing deployment-specific API domain")
+	}
+	for name, change := range map[string]func(*Settings){
+		"other deployment":  func(v *Settings) { v.Project = "other-lion" },
+		"wrong environment": func(v *Settings) { v.Environment = "dev" },
+		"wrong hostname":    func(v *Settings) { v.Mobile.Hostname = "other.example.test" },
+		"missing identity":  func(v *Settings) { v.Project = ""; v.Environment = ""; v.Mobile.Hostname = "" },
+		"production":        func(v *Settings) { v.Environment = "production" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := s
+			change(&v)
+			for _, target := range []string{stack, "test-qa"} {
+				if _, err := v.scope("email-verification-testhost", target); err == nil {
+					t.Errorf("accepted invalid scope for %s", target)
+				}
+			}
+		})
+	}
+}
+
+type parentZoneMocks struct{ *mocks }
+
+func (m parentZoneMocks) Call(a pulumi.MockCallArgs) (resource.PropertyMap, error) {
+	if strings.TrimSuffix(a.Args["name"].StringValue(), ".") == "demo.example.test" {
+		if a.Token == "aws:route53/getZone:getZone" {
+			return nil, errors.New("no matching hosted zone")
+		}
+		return resource.NewPropertyMapFromMap(map[string]any{"results": []any{}}), nil
+	}
+	return m.mocks.Call(a)
+}
+
+func TestNamedDomainResolvesParentZone(t *testing.T) {
+	for _, provider := range []string{"route53", "cloudflare"} {
+		err := pulumi.RunErr(func(ctx *pulumi.Context) error {
+			s := MobileSettings{Named: true, DNSProvider: provider, DNSZone: "demo.example.test"}
+			got, err := s.resolveDNSZone(ctx, "env-dev-lion.demo.example.test")
+			if err == nil && (got.DNSZone != "example.test" || got.DNSZoneID == "") {
+				t.Errorf("%s unresolved: %+v", provider, got)
+			}
+			return err
+		}, pulumi.WithMocks("email-verification-testhost", "lion-dev", parentZoneMocks{&mocks{}}))
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

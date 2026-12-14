@@ -14,7 +14,8 @@ import (
 )
 
 type MobileSettings struct {
-	BaseDomain, DNSProvider, DNSZone, DNSZoneID string
+	Named                                                 bool
+	Hostname, BaseDomain, DNSProvider, DNSZone, DNSZoneID string
 }
 
 // withOwnershipDefaults fills the hostname and zone for a mobile-enabled stack.
@@ -34,11 +35,14 @@ var cloudflareZoneID = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var demoEnvironment = regexp.MustCompile(`^[a-z](?:[a-z0-9-]{0,29}[a-z0-9])?$`)
 
 func (s MobileSettings) hostname(stack string) (string, error) {
-	environment, ok := strings.CutPrefix(stack, "test-")
-	if !ok || !demoEnvironment.MatchString(environment) || environment == "prod" || environment == "production" {
-		return "", fmt.Errorf("mobile endpoint requires a non-production test-<environment> stack")
+	host := s.Hostname
+	if host == "" {
+		environment, ok := strings.CutPrefix(stack, "test-")
+		if !ok || !demoEnvironment.MatchString(environment) || environment == "prod" || environment == "production" {
+			return "", fmt.Errorf("mobile endpoint requires a non-production test-<environment> stack")
+		}
+		host = environment + "." + s.BaseDomain
 	}
-	host := environment + "." + s.BaseDomain
 	for _, name := range []string{host, s.DNSZone} {
 		if err := names.Validate(names.DNSHostname, name); err != nil {
 			return "", err

@@ -1,0 +1,49 @@
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+from testhost_workspace import prepare_runner, select_legacy
+
+
+class WorkspaceTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        (self.root / "scripts").mkdir()
+        for path in ("deploy.json", "scripts/legacy-testhost.json"):
+            shutil.copy(Path(__file__).resolve().parents[1] / path, self.root / path)
+        self.env = dict(PROJECT="demo-lion", BENCH_ACCOUNT="123456789012",
+                        BENCH_DOMAIN_RECORD=json.dumps(dict(Version=1, Domain="example.test", Provider="route53")),
+                        BENCH_INDEX_RECORD=json.dumps(dict(Deployment="demo-lion", Account="123456789012",
+                                                           PulumiProject="email-verification-discovery",
+                                                           URL="https://index.example.test", AppliedAt="2026-12-01T00:00:00Z")))
+
+    def test_named_runner(self):
+        prepare_runner(self.root, self.home, self.env)
+        base = self.home / ".infra-composer"
+        record = json.loads((base / "_deployments/demo-lion.json").read_text())
+        self.assertEqual(record["PulumiProject"], "email-verification-testhost")
+        self.assertEqual(record["IndexProject"], "email-verification-discovery")
+        for key, path in (("BENCH_INDEX_RECORD", "shared/index.json"), ("BENCH_DOMAIN_RECORD", "domain.json")):
+            self.assertEqual(json.loads((base / "demo-lion" / path).read_text()), json.loads(self.env[key]))
+        with self.assertRaises(FileExistsError):
+            prepare_runner(self.root, self.home, self.env)
+
+    def test_mismatched_scope(self):
+        for key, value in [("PROJECT", "../other"), ("PROJECT", "demo-fox"), ("BENCH_ACCOUNT", "000000000000")]:
+            with self.assertRaises(ValueError):
+                prepare_runner(self.root, self.home, dict(self.env, **{key: value}))
+        self.assertFalse((self.home / ".infra-composer").exists())
+
+    def test_legacy(self):
+        select_legacy(self.root)
+        spec = json.loads((self.root / "deploy.json").read_text())
+        self.assertNotIn("DeploymentRegistry", spec)
+        self.assertNotIn("StandardIndex", spec)
+        self.assertEqual(spec["DiscoveryStack"]["PulumiDir"], "infrastructure/cmd/discovery")
+        self.assertEqual([item["Name"] for item in spec["Inputs"]], ["Domain", "Sender", "Recipient", "DNSProvider"])

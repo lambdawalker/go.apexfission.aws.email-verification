@@ -1,12 +1,71 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/723053de1013d3b9782976e2f45e8fed17ac0f98/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/21ed6b45dd69/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
+## Named deployments
+
+Install Go 1.27.3+, AWS CLI v2 and Pulumi CLI v3. Run `./deploy.sh --server`
+or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --action build`.
+
+1. Choose a deployment or accept a new suggested name. The checkout stores
+   the selection in `.deploy/deployment.json`. Keep the matching registry entry,
+   settings and vault under `~/.infra-composer/`.
+2. Choose Route 53 or Cloudflare and enter the base domain once. Supply a
+   zone ID for an ambiguous zone. Cloudflare needs a token with zone read
+   and DNS edit permissions.
+3. Open **Shared index**, select the AWS account, region and index state
+   backend, then preview and deploy Composer's standard index. Confirm
+   the directory responds at `https://index-<slug>.<domain>/v1/environments`.
+4. Create a non-production environment such as `dev`. Enter the full SES
+   sender and recipient addresses. Choose a distinct sender mailbox for
+   each stack and complete SES verification. Sandbox recipients also need
+   verification. Preview, check the target and approve the saved plan.
+5. The stack is `<slug>-<environment>`. The wizard verifies the API's
+   unauthenticated status request returns HTTP 401 and publishes its URL
+   and Cognito details to discovery. Use the published origin in Android.
+   Deployment reports are self-contained HTML files with the multi-level
+   topology. Treat downloaded reports as private infrastructure inventories.
+
+Composer derives the slug from the deployment name. Each environment exports
+`deploymentIdentity` so a different project cannot silently adopt its stack.
+Remove environments before tearing down their shared index.
+
+### Named GitHub Actions
+
+Use GitHub setup in the wizard to reconcile the protected environment and
+OIDC role. Creating a role requires a reviewed policy. Grant the role read
+access to the index backend and permission to invoke the environment's
+begin, publish and retire routes. Keep the Pulumi passphrase and Cloudflare
+token in secrets. In the same protected environment set these two additional
+variables from `~/.infra-composer/<deployment>/` after index verification.
+
+| Variable | JSON file |
+| --- | --- |
+| `BENCH_DOMAIN_RECORD` | `domain.json` |
+| `BENCH_INDEX_RECORD` | `shared/index.json` |
+
+Refresh the variables after a domain or index change. Only copy these two
+nonsecret records. Dispatch **Deploy email verification test host** with
+layout **named**, the matching target and **preview** first. The runner
+checks the account and deployment and Composer verifies the remote index.
+
+## Existing test stacks
+
+A new name creates a separate stack. To keep managing an existing `test-*`
+stack in its original checkout, run `python3 scripts/testhost_workspace.py legacy`
+(Windows `python scripts/testhost_workspace.py legacy`) before launching the wizard.
+This rewrites the tracked `deploy.json` locally with the old inputs and discovery
+program. Keep that change local. Use a separate clean checkout for named
+deployments. No state, vault or DNS records are moved. For existing GitHub
+environments select **legacy** and retain the old domain and provider variables.
+
+The remaining instructions describe the legacy layout.
+
 ## First run and reruns
 
-Install Go 1.25+ (infrastructure automatically selects Go 1.27.3+), AWS CLI v2,
+Install Go 1.27.3+, AWS CLI v2,
 Pulumi CLI v3 and an AWS IAM Identity Center profile. Start the terminal wizard
 from the repository:
 
@@ -273,8 +332,7 @@ flowchart TD
 The manual `testhost-deploy.yml` workflow calls the same executable with explicit
 inputs, OIDC and a concurrency group. It does not run on pushes. Create a protected
 GitHub environment and an AWS OIDC deployment role scoped to that repository and
-environment first. The wizard deliberately does not automatically create roles
-or overwrite protection settings. The role needs the reviewed provisioning rights
+environment first. The wizard can create a role with a reviewed policy and preserves existing protections. The role needs the reviewed provisioning rights
 for this test stack and its S3 state; the runtime role is separately least-privilege.
 
 ```sh
