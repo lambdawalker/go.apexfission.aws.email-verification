@@ -1,0 +1,66 @@
+{
+  "DefaultProject": "test-host",
+  "DiscoveryStack": {
+    "PulumiDir": "infrastructure/cmd/discovery",
+    "PulumiProject": "email-verification-discovery",
+    "Stack": "shared"
+  },
+  "Functions": {
+    "defaultSenderAddress": {
+      "Parameters": {
+        "Address": "text",
+        "Environment": "domain",
+        "Domain": "domain"
+      },
+      "Result": "email",
+      "Template": "{{if contains .Address \"@\"}}{{.Address}}{{else}}{{.Address}}@{{.Environment}}.components.email-verification.{{lower .Domain}}{{end}}"
+    }
+  },
+  "Inputs": [
+    {
+      "Name": "Domain",
+      "Label": "Ownership domain",
+      "Help": "Enter the base domain, such as apexfission.com. The wizard adds the environment and service labels.",
+      "Kind": "domain",
+      "GitHubVariable": "BENCH_DOMAIN"
+    },
+    {
+      "Name": "Sender",
+      "Label": "SES From address",
+      "Help": "Use the suggested address, enter a local part, or enter a full address whose inbox you can access for SES verification.",
+      "Kind": "email",
+      "GitHubVariable": "BENCH_SENDER",
+      "Compose": {
+        "Function": "defaultSenderAddress",
+        "DefaultInput": "verify",
+        "UseLegacyValueAsInput": true,
+        "Parameters": {
+          "Address": {
+            "Source": "userInput"
+          },
+          "Environment": {
+            "Source": "environment"
+          },
+          "Domain": {
+            "Source": "field",
+            "Name": "Domain"
+          }
+        }
+      }
+    },
+    {
+      "Name": "Recipient",
+      "Label": "Test recipient",
+      "Help": "Enter the full address that receives the code. In the SES sandbox, verify this address in the deployment region.",
+      "Kind": "email",
+      "GitHubVariable": "BENCH_RECIPIENT"
+    },
+    {
+      "Name": "DNSProvider",
+      "Label": "Public DNS provider",
+      "Help": "Choose the provider serving the sender domain. The mobile API uses this provider by default.",
+      "Kind": "dnsProvider",
+      "GitHubVariable": "BENCH_DNS_PROVIDER"
+    }
+  ]
+}

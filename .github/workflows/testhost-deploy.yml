@@ -6,6 +6,11 @@ on:
         description: Protected benchmark GitHub environment (never prod)
         required: true
         default: testhost-dev
+      layout:
+        description: Select legacy only for existing test-* stacks
+        type: choice
+        options: [named, legacy]
+        default: named
       target:
         description: Isolated stack environment
         required: true
@@ -30,6 +35,7 @@ jobs:
     environment: ${{ inputs.environment }}
     env:
       PROJECT: ${{ vars.BENCH_PROJECT }}
+      LAYOUT: ${{ inputs.layout }}
       TARGET: ${{ inputs.target }}
       ACTION: ${{ inputs.action }}
       APPROVE: ${{ inputs.approve }}
@@ -48,19 +54,35 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: 1.27.3
-      - name: Validate explicit inputs
+      - name: Validate inputs and prepare deployment workspace
+        env:
+          BENCH_INDEX_RECORD: ${{ vars.BENCH_INDEX_RECORD }}
+          BENCH_DOMAIN_RECORD: ${{ vars.BENCH_DOMAIN_RECORD }}
         shell: bash
         run: |
           test -n "$PROJECT"
           test "$TARGET" = "$BENCH_ENVIRONMENT"
           test "$TARGET" != prod
-          test -n "$BENCH_ACCOUNT" && test -n "$BENCH_REGION" && test -n "$BENCH_BACKEND" && test -n "$ROLE" && test -n "$PULUMI_CONFIG_PASSPHRASE"
+          test "$TARGET" != production
+          test -n "$BENCH_ACCOUNT"
+          test -n "$BENCH_REGION"
+          test -n "$BENCH_BACKEND"
+          test -n "$ROLE"
+          test -n "$PULUMI_CONFIG_PASSPHRASE"
           [[ "$ACTION" =~ ^(preview|deploy|status)$ ]]
           if [[ "$ACTION" == deploy ]]; then test "$APPROVE" = true; fi
-          test -n "$SENDER" && test -n "$RECIPIENT" && test -n "$DOMAIN"
-          if [[ "$ACTION" != status && -z "$DNS_PROVIDER" ]]; then
-            echo "Set BENCH_DNS_PROVIDER using the GitHub setup wizard before preview or deploy."
-            exit 1
+          test -n "$SENDER"
+          test -n "$RECIPIENT"
+          if [[ "$LAYOUT" == legacy ]]; then
+            test -n "$DOMAIN"
+            test -z "$BENCH_INDEX_RECORD"
+            test -z "$BENCH_DOMAIN_RECORD"
+            if [[ "$ACTION" != status ]]; then test -n "$DNS_PROVIDER"; fi
+            python3 scripts/testhost_workspace.py legacy
+          else
+            test -n "$BENCH_INDEX_RECORD"
+            test -n "$BENCH_DOMAIN_RECORD"
+            python3 scripts/testhost_workspace.py named-ci
           fi
       - uses: aws-actions/configure-aws-credentials@v5
         with:
@@ -75,6 +97,8 @@ jobs:
           INFRA_DISCOVERY_INDEX_REGION: ${{ vars.BENCH_INDEX_REGION }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
+          dns=()
+          if [[ "$LAYOUT" == legacy ]]; then dns+=(--domain "$DOMAIN" --dnsprovider "$DNS_PROVIDER"); fi
           approval=()
           if [[ "$ACTION" == deploy && "$APPROVE" == true ]]; then approval+=(--approve); fi
-          ./deploy.sh --project "$PROJECT" --non-interactive "${approval[@]}" --environment "$TARGET" --action "$ACTION" --account "$BENCH_ACCOUNT" --region "$BENCH_REGION" --backend "$BENCH_BACKEND" --sender "$SENDER" --recipient "$RECIPIENT" --domain "$DOMAIN" --dnsprovider "$DNS_PROVIDER"
+          ./deploy.sh --project "$PROJECT" --non-interactive "${approval[@]}" --environment "$TARGET" --action "$ACTION" --account "$BENCH_ACCOUNT" --region "$BENCH_REGION" --backend "$BENCH_BACKEND" --sender "$SENDER" --recipient "$RECIPIENT" "${dns[@]}"

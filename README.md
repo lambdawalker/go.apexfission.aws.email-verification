@@ -85,6 +85,9 @@ verification continue importing the public library.
 
 ## Deployment wizard
 
-Run `./deploy.sh` or `deploy.bat` for guided test-host deployment. See the
+For a new deployment run `./deploy.sh --server` or `deploy.bat --server` with Go 1.27.3+.
+Choose a deployment, configure its domain and deploy the shared index before
+adding a test environment. Existing `test-*` stacks use the
+[legacy checkout instructions](docs/design/deployment-wizard.md#existing-test-stacks). See the
 [deployment wizard guide](docs/design/deployment-wizard.md) for SSO, S3 state,
 saved settings, previews, reports and manual GitHub Actions setup.

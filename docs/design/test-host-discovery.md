@@ -1,6 +1,13 @@
 # Deploy demo environment discovery
 
-The directory is an optional shared Pulumi stack. For `apexfission.com`, its
+Named deployments use the [required standard index](deployment-wizard.md#named-deployments).
+The wizard builds its four handlers, verifies the directory and publishes the
+API origin and public Cognito settings for each deployed environment.
+Use the URL returned by the shared index stack.
+
+## Legacy discovery
+
+For legacy `test-*` stacks the directory is an optional shared Pulumi stack. For `apexfission.com`, its
 public URL is
 `https://index.components.email-verification.apexfission.com/v1/environments`.
 It lists environment IDs, API origins, and public Cognito connection settings.

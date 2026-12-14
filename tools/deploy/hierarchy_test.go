@@ -11,8 +11,7 @@ import (
 	"github.com/lambdawalker/go.infra.composer/reporting/pulumicli"
 )
 
-// Exercise the reporting version actually pinned by deploy.sh, independently
-// of the older Composer contract used by the infrastructure module.
+// Exercise the reporting version actually pinned by deploy.sh.
 func TestModuleAncestorSurvivesPreviewStateAndHTML(t *testing.T) {
 	const scope = "urn:pulumi:test-ci::email-verification-testhost::"
 	const moduleType = "apexfission:email-verification:Feature"

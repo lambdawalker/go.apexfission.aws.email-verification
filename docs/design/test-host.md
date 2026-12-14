@@ -90,7 +90,12 @@ AWS credentials and region come from the normal AWS CLI profile/environment.
 
 ## Connect an Android demo
 
-The wizard enables mobile DNS. The stack defaults the mobile base domain to
+For [named deployments](deployment-wizard.md#named-deployments), read
+`testHostMobileURL` or use the shared directory. The API origin is
+`https://env-<environment>-<slug>.<domain>`. DNS settings come from the
+deployment. The following naming examples and overrides apply to legacy stacks.
+
+The legacy stack defaults the mobile base domain to
 `components.email-verification.<ownership-domain>`. The stack name supplies
 the leading environment label. With `apexfission.com` as the ownership domain:
 

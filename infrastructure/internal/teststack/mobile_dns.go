@@ -18,10 +18,18 @@ func (s MobileSettings) resolveDNSZone(ctx *pulumi.Context, host string) (Mobile
 	if s.DNSZoneID != "" {
 		return s, nil
 	}
+	// A deployment may use a subdomain of the public hosted zone. Only
+	// broaden the search on a definite miss, never on a provider error.
+	_, parent, _ := strings.Cut(s.DNSZone, ".")
+	canAscend := s.Named && strings.Contains(parent, ".")
 	if s.DNSProvider == "cloudflare" {
-		zoneID, err := lookupCloudflareZone(ctx, s.DNSZone)
+		zoneID, err := lookupCloudflareZone(ctx, s.DNSZone, canAscend)
 		if err != nil {
 			return s, fmt.Errorf("mobile DNS for %q: %w", host, err)
+		}
+		if zoneID == "" {
+			s.DNSZone = parent
+			return s.resolveDNSZone(ctx, host)
 		}
 		s.DNSZoneID = zoneID
 		return s, nil
@@ -45,6 +53,10 @@ func (s MobileSettings) resolveDNSZone(ctx *pulumi.Context, host string) (Mobile
 		case strings.Contains(message, "multiple"):
 			reason = "multiple Route 53 hosted zones matched"
 		case strings.Contains(message, "no matching"), strings.Contains(message, "no hosted zone"):
+			if canAscend {
+				s.DNSZone = parent
+				return s.resolveDNSZone(ctx, host)
+			}
 			reason = "no matching public Route 53 hosted zone"
 		}
 	}
@@ -52,7 +64,7 @@ func (s MobileSettings) resolveDNSZone(ctx *pulumi.Context, host string) (Mobile
 }
 
 // Invoke the zone lookup from the same pinned provider that writes the records.
-func lookupCloudflareZone(ctx *pulumi.Context, name string) (string, error) {
+func lookupCloudflareZone(ctx *pulumi.Context, name string, allowMissing bool) (string, error) {
 	var lookup struct {
 		Results []struct {
 			ID     string `pulumi:"id"`
@@ -63,6 +75,9 @@ func lookupCloudflareZone(ctx *pulumi.Context, name string) (string, error) {
 	args := map[string]any{"name": name, "status": "active", "maxItems": 2}
 	if err := ctx.Invoke("cloudflare:index/getZones:getZones", args, &lookup, pulumi.Version(cloudflareProviderVersion)); err != nil {
 		return "", fmt.Errorf("Cloudflare lookup failed for zone %q. Check CLOUDFLARE_API_TOKEN has Zone Read for this zone, or set mobileDNSZoneID to its exact zone ID", name)
+	}
+	if allowMissing && len(lookup.Results) == 0 {
+		return "", nil
 	}
 	if len(lookup.Results) != 1 || !strings.EqualFold(lookup.Results[0].Name, name) ||
 		lookup.Results[0].Status != "active" || !cloudflareZoneID.MatchString(lookup.Results[0].ID) {
