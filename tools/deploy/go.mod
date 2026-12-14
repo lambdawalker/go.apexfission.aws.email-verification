@@ -21,8 +21,8 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.33.17 // indirect
 	github.com/aws/smithy-go v1.22.2 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
-	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261214212145-21ed6b45dd69 // indirect
-	github.com/lambdawalker/go.infra.composer/standardindex v0.0.0-20261211043627-a72e251fc91b // indirect
+	github.com/lambdawalker/go.infra.composer/deploycli v0.0.0-20261214221831-6de9fbaeeb8e // indirect
+	github.com/lambdawalker/go.infra.composer/standardindex v0.0.0-20261214221635-0d7d05b2f520 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
