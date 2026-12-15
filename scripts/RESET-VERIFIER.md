@@ -21,10 +21,24 @@ and asks you to type the exact deletion phrase including the AWS account.
 There is no countdown or automatic approval. Do not proceed if anything else
 uses these stacks or the GitHub environments shown.
 
-For a legacy deployment, supply the original index S3 backend when asked
-or pass `--index-backend s3://bucket/prefix` to both commands. This is the Pulumi
-state location, not the public discovery URL. Use `--no-index` only if the
-legacy deployment never had an index. Named deployments use the saved index.
+## Automatic index discovery
+
+Named deployments use the saved index. On a legacy checkout the script first
+checks the shared stack receipt and any reset retry record. Otherwise it uses
+the saved AWS profile to search the environment backends, Pulumi S3 login
+history, `PULUMI_BACKEND_URL` and likely state buckets in the same account.
+Discovery uses read-only AWS and Pulumi commands. It checks the project and
+stack identity and matches the saved directory URL or, if no URL was saved,
+the local Pulumi encryption salt. It never prints the salt or login tokens.
+
+If the search completes without any index evidence, the plan explicitly lists
+environment cleanup only. This cannot rule out an unrecorded backend under
+an unrelated bucket or prefix. Review the plan before confirming.
+For ambiguous or incomplete results the script stops and lists candidates.
+Use `--index-backend s3://bucket/prefix` with the original Pulumi backend
+if necessary, or `--no-index` only if the legacy deployment never had an index.
+These flags are optional. No backend prompt is required.
+
 Use the original Composer vault password when asked. An independently managed
 legacy index may also require its Pulumi passphrase and a Cloudflare token.
 

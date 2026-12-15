@@ -70,6 +70,7 @@ class Target:
     vault: Path
     name: str
     identity: str = ""
+    index_salt: str = ""
 
     def __post_init__(self):
         s = self.saved
@@ -96,12 +97,15 @@ class Target:
         return self.aws("s3api", action, "--bucket", self.bucket,
                         "--expected-bucket-owner", self.saved["Account"], *args, **kw)
 
-    def verify(self):
+    def verify_account(self):
         try:
             user = self.aws("sts", "get-caller-identity")
         except RuntimeError:
             raise RuntimeError(f"Check AWS credentials. For SSO run aws sso login --profile {self.saved['Profile']}") from None
         require(user["Account"] == self.saved["Account"], "AWS account mismatch")
+
+    def verify(self):
+        self.verify_account()
         self.s3("head-bucket")
 
     def pulumi(self, *args, **kw):
@@ -117,6 +121,9 @@ class Target:
         require(not state.get("pending_operations"), f"Reconcile pending operations on {self.stack}")
         prefix = f"urn:pulumi:{self.stack}::{self.project}::"
         resources = state["resources"]
+        if self.index_salt and resources:
+            require(index_salt(state) == self.index_salt, "Index encryption configuration changed")
+        matched_url = False
         for r in resources:
             require(r["urn"].startswith(prefix) and r["type"], "Wrong Pulumi stack or project")
             if r["type"] == "pulumi:pulumi:Stack":
@@ -125,20 +132,26 @@ class Target:
                     require(outputs["deploymentIdentity"] == self.identity, "Deployment identity mismatch")
                 if self.saved.get("URL") and outputs.get("discoveryURL"):
                     require(outputs["discoveryURL"] == self.saved["URL"], "Index URL mismatch")
+                    matched_url = True
             require(not r.get("retainOnDelete"), f"Resolve retained resource {r['urn']} first")
-        return [r for r in resources if not r.get("external") and not r["type"].startswith("pulumi:")]
+        managed = [r for r in resources if not r.get("external") and not r["type"].startswith("pulumi:")]
+        require(not managed or not self.saved.get("URL") or matched_url, "Missing discovery URL in index state")
+        return managed
 
-    def plan(self, tmp):
-        self.cwd = tmp / self.stack
+    def workspace(self, path):
+        self.cwd = path
         self.cwd.mkdir()
         (self.cwd / "Pulumi.yaml").write_text(f"name: {self.project}\nruntime: go\n")
+
+    def plan(self, tmp):
+        self.workspace(tmp / self.stack)
         print(f"  {self.project} / {self.stack}  {self.saved['Profile']}  {self.saved['Region']}  {self.saved['Backend']}")
         self.verify()
         self.resources = self.inspect() if self.exists() else None
         if self.resources is None:
             marker = self.records / "reset-stack.json"
             removed = marker.exists() and read(marker) == {"stack": self.stack, "backend": self.saved["Backend"]}
-            expected = ((self.records / "stack.json").exists() or self.saved.get("URL")
+            expected = ((self.project == INDEX and "Environment" in self.saved) or (self.records / "stack.json").exists() or self.saved.get("URL")
                         or (self.records / "applied.json").exists())
             require(removed or not expected, "Expected stack missing. Verify the backend and deployment records.")
             print("    Stack absent")
@@ -205,6 +218,148 @@ class Target:
         print("    GitHub environment including secrets and protections:", name)
 
 
+def pulumi_backends():
+    """Use backend locations only. Never forward credentials from Pulumi history."""
+    path = Path(os.environ.get("PULUMI_HOME") or Path.home() / ".pulumi") / "credentials.json"
+    history = read(path) if path.is_file() else {}
+    locations = [os.getenv("PULUMI_BACKEND_URL"), history.get("current"),
+                 *(history.get("accounts") or {}), *(history.get("accessTokens") or {})]
+    return {url.rstrip("/") for url in locations if isinstance(url, str)
+            and re.fullmatch(r"s3://[a-z0-9.-]+(?:/[A-Za-z0-9._/-]*)?", url) and ".." not in url}
+
+
+def index_locations(targets):
+    """Find live checkpoints, ignoring history, backups and other named stacks."""
+    access = targets[0]
+    access.verify_account()
+    account = access.saved["Account"]
+    known = {t.saved["Backend"].rstrip("/") for t in targets} | pulumi_backends()
+    buckets = {url.split("/")[2] for url in known}
+    for bucket, owner in managed_buckets(targets).items():
+        marker = owner.records / "reset-bucket.json"
+        if marker.exists() and read(marker) == {"bucket": bucket}:
+            owner.verify_account()
+            if owner.s3("head-bucket", missing="(404)") is None:
+                buckets.discard(bucket)
+    incomplete = []
+    try:
+        listing = access.aws("s3api", "list-buckets", "--query", "Buckets[].Name")
+        buckets.update(b for b in listing if re.search(r"test-?host|email-verification|discovery|infra-composer|pulumi-state", b))
+    except RuntimeError:
+        incomplete.append("bucket enumeration")
+    found = set()
+    for bucket in sorted(buckets):
+        # Search only state locations. For known dedicated buckets the prefix
+        # can be arbitrary, so filter the key listing in the AWS CLI.
+        dedicated = re.search(r"test-?host|email-verification|discovery", bucket)
+        prefixes = {url[5:].partition("/")[2] for url in known if url.split("/")[2] == bucket}
+        searches = {""} if dedicated else {"infra-composer/" + access.name + "/", ".pulumi/stacks/"}
+        if not dedicated:
+            searches.update((p + "/" if p else "") + ".pulumi/stacks/" for p in prefixes)
+        for prefix in sorted(searches):
+            try:
+                result = access.aws("s3api", "list-objects-v2", "--bucket", bucket,
+                                    "--expected-bucket-owner", account, "--prefix", prefix,
+                                    "--query", "Contents[?contains(Key, 'shared.json')].Key")
+            except RuntimeError:
+                incomplete.append(bucket)
+                break
+            for key in result or []:
+                match = re.fullmatch(r"(?:(.+)/)?\.pulumi/stacks/(?:email-verification-discovery/)?shared\.json(?:\.gz)?", key)
+                if match:
+                    path = match[1] or ""
+                    if ".." not in path and re.fullmatch(r"[A-Za-z0-9._/-]*", path):
+                        found.add(("s3://" + bucket + "/" + path).rstrip("/"))
+    return sorted(found), sorted(set(incomplete))
+
+
+def index_salt(state):
+    provider = state.get("secrets_providers") or {}
+    if provider.get("type") == "passphrase":
+        return (provider.get("state") or {}).get("salt")
+    return None
+
+
+def legacy_index(name, shared, targets, url, region, backend, no_index):
+    config = ROOT / "infrastructure/cmd/discovery/Pulumi.shared.yaml"
+    receipt = shared / "stack.json"
+    marker = shared / "reset-stack.json"
+    evidence = url or config.exists() or receipt.exists() or marker.exists()
+    if no_index:
+        require(not evidence, "Found legacy index evidence. Supply --index-backend s3://bucket/prefix")
+        return None
+    if not targets and not evidence and not backend:
+        return None
+    require(targets, "Need saved AWS settings to verify the legacy index")
+    settings = targets[0].saved
+    if receipt.exists() or marker.exists():
+        saved = read(receipt if receipt.exists() else marker)
+        require(saved.get("Stack", saved.get("stack")) == "shared", "Wrong index stack receipt")
+        location = saved.get("Backend", saved.get("backend"))
+        require(location and (not backend or backend == location), "Index backend differs from receipt")
+        backend = location
+        region = saved.get("Region", region)
+
+    def candidate(location):
+        saved = dict(settings, Backend=location, URL=url, Region=region or settings["Region"])
+        return Target(INDEX, "shared", saved, shared, shared, name)
+
+    if backend:
+        return candidate(backend)
+    print("Looking for the legacy discovery index in saved Pulumi backends and S3...")
+    # Compare the per-stack passphrase salt without decrypting state or
+    # reading the operator's passphrase. Never use a bucket name as proof.
+    salt = None
+    if config.is_file():
+        field = re.search(r"""^encryptionsalt:[ \t]*['"]?([^\s'"]+)""",
+                          safe(config).read_text(encoding="utf-8-sig"), re.MULTILINE)
+        if field:
+            salt = field[1]
+    locations, incomplete = index_locations(targets)
+    matches = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, location in enumerate(locations):
+            target = candidate(location)
+            target.workspace(Path(tmp) / str(n))
+            try:
+                target.verify()
+                if not target.exists():
+                    incomplete.append(location)
+                    continue
+                state = target.pulumi("stack", "export", "--stack", "shared")["deployment"]
+            except RuntimeError:
+                incomplete.append(location)
+                continue
+            prefix = f"urn:pulumi:shared::{INDEX}::"
+            roots = [r for r in state["resources"] if r["type"] == "pulumi:pulumi:Stack"
+                     and r["urn"].startswith(prefix)]
+            if len(roots) != 1:
+                incomplete.append(location)
+                continue
+            outputs = roots[0].get("outputs") or {}
+            if region and outputs.get("discoveryRegion", region) != region:
+                continue
+            if url and outputs.get("discoveryURL") == url:
+                matches.append(target)
+            elif not url and salt and index_salt(state) == salt:
+                target.index_salt = salt
+                matches.append(target)
+            elif not url or not outputs.get("discoveryURL"):
+                incomplete.append(location)
+    if incomplete:
+        print("Unverified locations:", ", ".join(incomplete))
+    if len(matches) == 1:
+        print("Verified legacy discovery backend:", matches[0].saved["Backend"])
+        return matches[0]
+    if not evidence and not locations and not incomplete:
+        print("No legacy index evidence or checkpoint found. Planning environment cleanup only.")
+        return None
+    if locations:
+        print("Candidate locations:", ", ".join(locations))
+    hint = "" if evidence else " If no index was deployed, use --no-index."
+    raise RuntimeError("Could not identify one matching legacy index. Supply --index-backend s3://bucket/prefix." + hint)
+
+
 def discover(index_backend, no_index):
     local = safe(ROOT / ".deploy")
     old, new = local / "project.json", local / "deployment.json"
@@ -228,7 +383,7 @@ def discover(index_backend, no_index):
     for folder in (local, central):
         require(not any(folder.rglob("*.lock")), f"Close running wizards and reconcile locks in {folder}")
     slug = re.split("[.-]", name)[-1][:12] + "-" + hashlib.sha256(name.encode()).hexdigest()[:12]
-    targets, urls = [], set()
+    targets, urls, regions = [], set(), set()
     if legacy:
         local_envs = safe(local / "environments")
         if local_envs.exists():
@@ -256,8 +411,13 @@ def discover(index_backend, no_index):
                     f"Local and central settings differ for {env}")
         stack = ("test" if legacy else slug) + "-" + env
         targets.append(Target(HOST, stack, s, folder, vault, name, "" if legacy else name + "-" + env))
-        if (folder / "discovery.json").exists():
-            urls.add(read(folder / "discovery.json")["URL"])
+        if legacy and (folder / "discovery.json").exists():
+            discovery = read(folder / "discovery.json")
+            require(str(discovery["URL"]).startswith("https://"), "Invalid discovery record")
+            urls.add(discovery["URL"])
+            if discovery.get("Region"):
+                regions.add(discovery["Region"])
+    require(len({t.saved["Account"] for t in targets}) <= 1, "Mixed AWS accounts")
     shared = safe(central / "shared")
     if (shared / "index.json").exists():
         s = read(shared / "index.json")
@@ -265,20 +425,11 @@ def discover(index_backend, no_index):
                 "Wrong shared index")
         targets.append(Target(INDEX, s["Stack"], s, shared, shared, name))
     elif legacy:
-        require(len(urls) <= 1, "Multiple legacy indexes detected")
-        if not index_backend and not no_index:
-            if urls:
-                print("Saved legacy index endpoint:", next(iter(urls)))
-            index_backend = input("Legacy discovery index S3 backend (enter NONE if never deployed): ").strip()
-            require(index_backend, "Index selection required")
-            no_index = index_backend == "NONE"
-        if no_index:
-            require(not urls and not (ROOT / "infrastructure/cmd/discovery/Pulumi.shared.yaml").exists(),
-                    "Found legacy index evidence. Supply --index-backend s3://bucket/prefix")
-        else:
-            require(targets, "Need saved AWS settings to verify the legacy index")
-            s = dict(targets[0].saved, Backend=index_backend, URL=next(iter(urls), ""))
-            targets.append(Target(INDEX, "shared", s, shared, shared, name))
+        require(len(urls) <= 1 and len(regions) <= 1, "Multiple legacy indexes detected")
+        index = legacy_index(name, shared, targets, next(iter(urls), ""), next(iter(regions), ""),
+                             index_backend, no_index)
+        if index:
+            targets.append(index)
     else:
         require(not targets and not (shared / "stack.json").exists() and not (shared / "state-bucket.json").exists(),
                 "Missing shared index record. Recover it before reset.")
@@ -424,7 +575,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true", help="prompt for permanent deletion after inventory")
     index = parser.add_mutually_exclusive_group()
-    index.add_argument("--index-backend", help="legacy shared index s3://bucket/prefix")
+    index.add_argument("--index-backend", help="override automatic legacy index discovery with s3://bucket/prefix")
     index.add_argument("--no-index", action="store_true", help="legacy deployment never had an index")
     args = parser.parse_args()
     try:

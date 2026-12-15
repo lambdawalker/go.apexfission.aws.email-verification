@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -35,12 +36,14 @@ class ResetTests(unittest.TestCase):
         self.other = self.home / "other/environments/test/settings.json"
         save(self.other, self.settings)
         self.args = SimpleNamespace(index_backend="s3://external/discovery", no_index=False, apply=True)
+        self.locations = {}
         self.calls = []
         self.stacks = {"test-dev": True, "shared": True}
         self.versions = []
         self.pending = False
         self.fail = False
-        for mock in (patch.object(reset, "ROOT", self.root), patch.object(reset, "HOME", self.home),
+        for mock in (patch.dict(os.environ, PULUMI_HOME=str(root / "pulumi"), PULUMI_BACKEND_URL=""),
+                     patch.object(reset, "ROOT", self.root), patch.object(reset, "HOME", self.home),
                      patch.object(reset, "command", side_effect=self.fake),
                      patch("builtins.input", return_value=f"DELETE {self.name} {self.account}"),
                      patch("getpass.getpass", return_value="fixture")):
@@ -57,6 +60,14 @@ class ResetTests(unittest.TestCase):
             if args[1] == "sts":
                 return {"Account": self.account}
             op = args[2]
+            if op == "list-buckets":
+                return [url.split("/")[2] for url in self.locations]
+            if op == "list-objects-v2" and "--query" in args:
+                bucket = args[args.index("--bucket") + 1]
+                prefix = args[args.index("--prefix") + 1]
+                keys = [url.split("/", 3)[3] + "/.pulumi/stacks/" + reset.INDEX + "/shared.json.gz"
+                        for url in self.locations if url.split("/")[2] == bucket]
+                return [k for k in keys if k.startswith(prefix)]
             if op == "list-object-versions":
                 return {"Versions": self.versions}
             if op == "delete-objects":
@@ -66,6 +77,8 @@ class ResetTests(unittest.TestCase):
                 raise AssertionError(args)
             return {}
         self.assertEqual(args[0], "pulumi")
+        if cwd.name.isdigit():
+            stack = "shared"
         self.assertIn("--non-interactive", args)
         if args[1:3] == ["stack", "ls"]:
             return [{"name": stack}] if stack in self.stacks else []
@@ -74,7 +87,12 @@ class ResetTests(unittest.TestCase):
             project = reset.INDEX if stack.startswith("shared") else reset.HOST
             urn = f"urn:pulumi:{stack}::{project}::aws:test:Item::demo"
             rows = [{"urn": urn, "type": "aws:test:Item", "protect": True}] if self.stacks[stack] else []
-            return {"deployment": {"resources": rows, "pending_operations": [1] if self.pending else []}}
+            if stack == "shared" and self.stacks[stack] and env["PULUMI_BACKEND_URL"] in self.locations:
+                rows.append({"urn": f"urn:pulumi:shared::{project}::pulumi:pulumi:Stack::index",
+                             "type": "pulumi:pulumi:Stack",
+                             "outputs": {"discoveryURL": self.locations[env["PULUMI_BACKEND_URL"]]}})
+            return {"deployment": {"resources": rows, "pending_operations": [1] if self.pending else [],
+                                    "secrets_providers": {"type": "passphrase", "state": {"salt": "v1:fixture"}}}}
         if args[1] == "destroy":
             if self.fail:
                 raise RuntimeError("failed destroy")
@@ -186,3 +204,82 @@ class ResetTests(unittest.TestCase):
         self.assertEqual(reset.unlock(path, "fixture", b"OCV1"), "secret")
         with self.assertRaisesRegex(RuntimeError, "Cannot unlock"):
             reset.unlock(path, "wrong", b"OCV1")
+
+    def test_auto_index_by_url(self):
+        self.args.index_backend = None
+        url = "https://example.test/v1/environments"
+        save(self.folder / "discovery.json", {"URL": url, "Region": "us-east-1"})
+        self.locations = {"s3://testhost-state-a/other": "https://other.example.test/v1/environments",
+                          "s3://testhost-state-b/dir": url}
+        target = reset.discover(None, False)[-1][-1]
+        self.assertEqual(target.saved["Backend"], "s3://testhost-state-b/dir")
+        self.assertEqual(target.saved["Region"], "us-east-1")
+        reset.run(self.args)
+        self.assertFalse(self.stacks)
+
+    def test_pulumi_history_and_local_config(self):
+        self.args.index_backend = None
+        backend = "s3://custom-bucket/previous-index"
+        save(Path(os.environ["PULUMI_HOME"]) / "credentials.json", {"accounts": {backend: {}}})
+        config = self.root / "infrastructure/cmd/discovery/Pulumi.shared.yaml"
+        config.parent.mkdir(parents=True)
+        config.write_text('encryptionsalt: "v1:fixture"\n')
+        self.locations = {backend: "https://example.test/v1/environments"}
+        reset.run(self.args)
+        self.assertFalse(self.stacks)
+
+    def test_auto_no_index(self):
+        self.args.index_backend = None
+        reset.run(self.args)
+        self.assertEqual(self.stacks, {"shared": True})
+
+    def test_duplicate_url_stops_before_deletion(self):
+        self.args.index_backend = None
+        url = "https://example.test/v1/environments"
+        save(self.folder / "discovery.json", {"URL": url})
+        self.locations = {"s3://testhost-state-a/index": url, "s3://testhost-state-b/index": url}
+        with self.assertRaisesRegex(RuntimeError, "one matching"):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a for _, a in self.calls))
+
+    def test_unlinked_index_is_never_adopted(self):
+        self.args.index_backend = None
+        self.locations = {"s3://testhost-state-a/index": "https://unknown.example.test/v1/environments"}
+        with self.assertRaisesRegex(RuntimeError, "one matching"):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a for _, a in self.calls))
+
+    def test_incomplete_search_is_not_absence(self):
+        self.args.index_backend = None
+        with patch.object(reset, "index_locations", return_value=([], ["bucket enumeration"])):
+            with self.assertRaisesRegex(RuntimeError, "one matching"):
+                reset.run(self.args)
+        self.assertTrue(self.central.exists())
+
+    def test_saved_receipt_avoids_search(self):
+        save(self.central / "shared/stack.json", dict(self.settings, Backend="s3://external/index", Stack="shared"))
+        self.args.index_backend = None
+        reset.run(self.args)
+        self.assertFalse(any("list-buckets" in a for _, a in self.calls))
+        self.assertFalse(self.stacks)
+
+    def test_automatic_plan_never_prompts(self):
+        self.args.index_backend = None
+        self.args.apply = False
+        with patch("builtins.input", side_effect=AssertionError("unexpected prompt")):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a for _, a in self.calls))
+
+    def test_wrong_index_backend_is_not_absence(self):
+        del self.stacks["shared"]
+        with self.assertRaisesRegex(RuntimeError, "Expected stack missing"):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a for _, a in self.calls))
+
+    def test_retry_after_index_removed(self):
+        self.args.index_backend = None
+        del self.stacks["shared"]
+        save(self.central / "shared/reset-stack.json", {"stack": "shared", "backend": "s3://external/discovery"})
+        reset.run(self.args)
+        self.assertFalse(self.stacks)
+        self.assertFalse(any("list-buckets" in a for _, a in self.calls))
