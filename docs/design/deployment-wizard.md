@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/6de9fbaeeb8e/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/d1d412687016/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -12,7 +12,7 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
 1. Choose a deployment or accept a new suggested name. The checkout stores
    the selection in `.deploy/deployment.json`. Keep the matching registry entry,
    settings and vault under `~/.infra-composer/`.
-2. Choose Route 53 or Cloudflare and enter the base domain once. Supply a
+2. Choose Route 53 or Cloudflare and enter a base domain you control. Supply a
    zone ID for an ambiguous zone. Cloudflare needs a token with zone read
    and DNS edit permissions.
 3. Open **Shared index**, select the AWS account, region and index state
@@ -25,6 +25,16 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
 5. The stack is `<slug>-<environment>`. The wizard verifies the API's
    unauthenticated status request returns HTTP 401 and publishes its URL
    and Cognito details to discovery. Use the published origin in Android.
+
+If preview cannot find a public DNS zone, open **Shared index → Actions →
+Configure domain and credentials**. Replace any sample domain such as
+`demo.email-verification.example.com` with a domain under your public zone.
+Check the Route 53 account or Cloudflare token has access to that zone.
+Clear a stale zone ID for automatic lookup or enter the matching parent
+zone ID. Save and retry the shared index preview in the same deployment.
+A failed preview requires no teardown. On retry, Composer updates the saved
+`ic:domain` tag on its state bucket after verifying the bucket receipt and
+ownership tags. Keep the existing backend and deployment selected.
    Deployment reports are self-contained HTML files with the multi-level
    topology. Treat downloaded reports as private infrastructure inventories.
 
@@ -154,6 +164,23 @@ and the [test client instructions](test-host.md#run-an-email-verification).
 
 Use `--server` to open the browser directly or `--terminal` to go straight
 to the terminal wizard. The same flags work on both launchers.
+
+The wizard reserves a loopback port for this repository in
+`~/.infra-composer/.ports/index.yaml`. Named deployments and checkouts share
+that reservation. Running plain `--server` again in the same checkout reopens
+the active browser session. If another process occupies the port, Composer
+uses a temporary one and retries the saved port on the next launch.
+
+Use these arguments with either launcher. Choose an available port that
+another repository has not reserved.
+
+| Arguments | Effect |
+| --- | --- |
+| `--server --wizard-port 18510` | Use port 18510 for one session. |
+| `--server --reserve-port 18510` | Save port 18510 for future launches. |
+| `--release-port` | Release the idle reservation and exit. |
+
+Each new session gets a fresh private URL. Use the URL printed by the launcher.
 
 The browser opens a local website. Use **Theme** in the header to choose
 **System**, **Light**, or **Dark**. New wizard sessions follow your system
