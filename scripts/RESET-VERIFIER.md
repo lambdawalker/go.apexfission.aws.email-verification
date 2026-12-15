@@ -5,14 +5,15 @@ other deployments first. The reset reads the checkout binding and the correspond
 records under `~/.infra-composer`. It works independently of the current manifest,
 Go launcher and workspace conversion helper. No mode argument is needed.
 
-Use Python 3.10+, AWS CLI v2, the original AWS SSO profile and Pulumi CLI v3.
-If prompted, run `aws sso login --profile YOUR_PROFILE`. Install vault support with
-`python -m pip install cryptography`. The GitHub CLI with environment administration
+Use [uv](https://docs.astral.sh/uv/getting-started/installation/), AWS CLI v2, the original AWS SSO profile and Pulumi CLI v3.
+If prompted, run `aws sso login --profile YOUR_PROFILE`. On first use,
+`uv` selects a compatible Python and installs the locked vault dependency
+in the project’s virtual environment. The GitHub CLI with environment administration
 access is needed only if the deployment has completed GitHub setup receipts.
 
 ```powershell
-python scripts/reset_verifier.py
-python scripts/reset_verifier.py --apply
+uv run --locked scripts/reset_verifier.py
+uv run --locked scripts/reset_verifier.py --apply
 ```
 
 The first command inventories the deployment. The second repeats the checks

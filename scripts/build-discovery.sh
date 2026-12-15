@@ -13,7 +13,7 @@ trap 'exit 1' HUP INT TERM
   GOWORK=off CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -mod=readonly -trimpath -tags lambda.norpc \
     -o "$stage/bootstrap" github.com/lambdawalker/go.infra.composer/adapters/awsdiscovery/cmd/registry
 )
-python3 - "$stage" <<'PYTHON'
+uv run --project "$root" --locked python - "$stage" <<'PYTHON'
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile

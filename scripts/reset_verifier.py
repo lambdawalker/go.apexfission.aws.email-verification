@@ -51,7 +51,7 @@ def unlock(path, password, magic):
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.exceptions import InvalidTag
     except ImportError:
-        raise RuntimeError("Install vault support with python -m pip install cryptography") from None
+        raise RuntimeError("Use uv run --locked scripts/reset_verifier.py for vault support") from None
     raw = safe(path).read_bytes()
     require(raw[:4] == magic and len(raw) >= 48, f"Invalid vault {path}")
     key = hashlib.pbkdf2_hmac("sha256", password.encode(), raw[4:20], 600000, 32)

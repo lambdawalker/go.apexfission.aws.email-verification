@@ -9,7 +9,7 @@ pushd "%~dp0" || exit /b 1
 if exist .deploy\project.json (
   findstr /C:"DeploymentRegistry" deploy.json >nul
   if not errorlevel 1 (
-    echo Legacy checkout. Run python scripts/testhost_workspace.py legacy for test-* stacks or use a fresh checkout for named deployments. 1>&2
+    echo Legacy checkout. Run uv run --locked scripts/testhost_workspace.py legacy for test-* stacks or use a fresh checkout for named deployments. 1>&2
     popd
     exit /b 1
   )

@@ -83,6 +83,20 @@ for operator testing and an authenticated mobile demo API. The deployment wizard
 sets up an HTTPS hostname per environment. Applications that embed email
 verification continue importing the public library.
 
+## Python scripts
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run
+these commands from the repository root. The first run selects Python 3.10+
+and installs the dependencies in `.venv` using `uv.lock`.
+
+```sh
+uv run --locked scripts/testhost-client.py --help
+uv run --locked scripts/reset_verifier.py --help
+uv run --locked python -m unittest discover -s scripts -p '*_test.py'
+```
+
+Read the [one-time reset guide](scripts/RESET-VERIFIER.md) before teardown.
+
 ## Deployment wizard
 
 For a new deployment run `./deploy.sh --server` or `deploy.bat --server` with Go 1.27.3+.

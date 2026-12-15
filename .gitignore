@@ -3,6 +3,7 @@ build/
 **/Pulumi.*.yaml
 **/Pulumi.*.json
 __pycache__/
+.venv/
 
 .deploy/
 dist/

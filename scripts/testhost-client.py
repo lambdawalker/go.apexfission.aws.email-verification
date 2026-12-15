@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --locked
 """IAM-only operator client. Secret A stays in a private local session file."""
 import argparse
 import base64

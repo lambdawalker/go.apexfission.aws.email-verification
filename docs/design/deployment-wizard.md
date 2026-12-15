@@ -54,8 +54,8 @@ checks the account and deployment and Composer verifies the remote index.
 ## Existing test stacks
 
 A new name creates a separate stack. To keep managing an existing `test-*`
-stack in its original checkout, run `python3 scripts/testhost_workspace.py legacy`
-(Windows `python scripts/testhost_workspace.py legacy`) before launching the wizard.
+stack in its original checkout, run `uv run --locked scripts/testhost_workspace.py legacy`
+on Windows, macOS or Linux before launching the wizard.
 This rewrites the tracked `deploy.json` locally with the old inputs and discovery
 program. Keep that change local. Use a separate clean checkout for named
 deployments. No state, vault or DNS records are moved. For existing GitHub

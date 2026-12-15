@@ -7,6 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: tools/deploy/go.mod
@@ -21,12 +22,14 @@ jobs:
       - run: go test -race ./...
         working-directory: tools/deploy
       - run: ./deploy.sh --action build
-      - run: python3 scripts/testhost-client.py --help
-      - run: python3 -m unittest discover -s scripts -p '*_test.py'
+      - run: uv run --locked scripts/reset_verifier.py --help
+      - run: uv run --locked scripts/testhost-client.py --help
+      - run: uv run --locked python -m unittest discover -s scripts -p '*_test.py'
   infrastructure:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: infrastructure/go.mod

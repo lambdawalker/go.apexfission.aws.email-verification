@@ -41,7 +41,7 @@ Pulumi backend; do not switch backends when moving an existing stack to the wiza
 
 
 Prerequisites: Go 1.25+ for the Lambda build, Go 1.27.3+ for the infrastructure
-module, Python 3, AWS CLI, Pulumi CLI, a Pulumi backend and an AWS deployment
+module, uv, AWS CLI, Pulumi CLI, a Pulumi backend and an AWS deployment
 profile. Go can download the newer infrastructure toolchain automatically.
 Use a dedicated AWS test account/profile where available. No AWS deployment has
 been performed by this implementation change.
@@ -160,14 +160,14 @@ such as `expired` or `attempts_exhausted`.
 Use the exported outputs file so each action invokes its dedicated Lambda:
 
 ```sh
-python3 scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
-python3 scripts/testhost-client.py email --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
+uv run --locked scripts/testhost-client.py email --outputs .testhost/outputs.json
 # Read the email. The code is prompted without echoing it:
-python3 scripts/testhost-client.py confirm --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py signing --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py status --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py confirm --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py signing --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
+uv run --locked scripts/testhost-client.py status --outputs .testhost/outputs.json
 ```
 
 Manual invocations accelerate the test; independent minute schedules also advance
