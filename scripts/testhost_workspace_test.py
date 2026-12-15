@@ -23,6 +23,18 @@ class WorkspaceTest(unittest.TestCase):
                                                            PulumiProject="email-verification-discovery",
                                                            URL="https://index.example.test", AppliedAt="2026-12-01T00:00:00Z")))
 
+    def test_named_sender_uses_shared_domain(self):
+        spec = json.loads((self.root / "deploy.json").read_text())
+        inputs = {field["Name"]: field for field in spec["Inputs"]}
+        self.assertNotIn("Domain", inputs)
+        self.assertNotIn("Compose", inputs["Recipient"])
+        sender = inputs["Sender"]["Compose"]
+        self.assertEqual(sender["DefaultInput"], "verify")
+        self.assertTrue(sender["UseLegacyValueAsInput"])
+        self.assertEqual(sender["Parameters"]["Domain"], {"Source": "deploymentDomain"})
+        self.assertEqual(sender["Parameters"]["Environment"], {"Source": "environment"})
+        self.assertEqual(sender["Parameters"]["Address"], {"Source": "userInput"})
+
     def test_named_runner(self):
         prepare_runner(self.root, self.home, self.env)
         base = self.home / ".infra-composer"

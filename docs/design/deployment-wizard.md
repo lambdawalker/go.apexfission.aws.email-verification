@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/d1d412687016/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/13cfd9460dae/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -18,8 +18,8 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
 3. Open **Shared index**, select the AWS account, region and index state
    backend, then preview and deploy Composer's standard index. Confirm that the artifact tree shows one `shared-index` group and
    the directory responds at `https://index-<slug>.<domain>/v1/environments`.
-4. Create a non-production environment such as `dev`. Enter the full SES
-   sender and recipient addresses. Choose a distinct sender mailbox for
+4. Create a non-production environment such as `dev`. Enter a sender mailbox name or full
+   address and a full recipient address. Choose a distinct sender mailbox for
    each stack and complete SES verification. Sandbox recipients also need
    verification. Preview, check the target and approve the saved plan.
 5. The stack is `<slug>-<environment>`. The wizard verifies the API's
@@ -135,7 +135,12 @@ never saved. The Pulumi passphrase is passed through the process environment.
 Keep backups of the vault, unlock password, state URL and Pulumi passphrase.
 S3 encryption, Pulumi secret encryption and the local vault are distinct protections.
 
-The wizard remembers these project inputs per environment.
+The wizard remembers the sender and recipient per environment. Entering
+`verify` in `dev` with shared base domain `apexfission.com` previews
+`verify@dev.components.email-verification.apexfission.com`. The preview updates
+as you type. A saved mailbox name follows changes to the shared domain.
+A saved full address stays unchanged. The domain and provider flags below
+apply only to legacy deployments.
 
 | Prompt | Example | What to do |
 | --- | --- | --- |
@@ -225,10 +230,9 @@ environment or the project name for all environments and the shared index.
 Close the dialog or press Esc to cancel before the final confirmation.
 See [discovery and teardown](test-host-discovery.md#publish-test-hosts).
 
-In **Settings**, enter or review the SES From address,
-test recipient, ownership domain, DNS provider, and AWS settings in a single
-form. Editing the ownership domain updates the suggested From address, and the
-form shows the full address before you continue. Previously saved full sender
+In **Settings**, review the SES From address, test recipient and AWS settings.
+Named deployments reuse the shared domain and DNS provider. Edit the sender
+to preview the resolved address before continuing. Previously saved full sender
 addresses are carried forward. The wizard highlights invalid fields as you edit.
 Continue validates the complete form and checks the AWS profile, account, and
 any existing S3 state location. If a check fails, the wizard returns to the
