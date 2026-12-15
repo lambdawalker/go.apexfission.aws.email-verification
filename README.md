@@ -86,6 +86,8 @@ verification continue importing the public library.
 ## Deployment wizard
 
 For a new deployment run `./deploy.sh --server` or `deploy.bat --server` with Go 1.27.3+.
+The wizard remembers its local port across launches. Run the same command again in the same checkout to reopen an active session.
+
 Choose a deployment, configure its domain and deploy the shared index before
 adding a test environment. Existing `test-*` stacks use the
 [legacy checkout instructions](docs/design/deployment-wizard.md#existing-test-stacks). See the

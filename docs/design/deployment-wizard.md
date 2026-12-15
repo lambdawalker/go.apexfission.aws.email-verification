@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/6de9fbaeeb8e/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/69a8950c8452/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -154,6 +154,23 @@ and the [test client instructions](test-host.md#run-an-email-verification).
 
 Use `--server` to open the browser directly or `--terminal` to go straight
 to the terminal wizard. The same flags work on both launchers.
+
+The wizard reserves a loopback port for this repository in
+`~/.infra-composer/.ports/index.yaml`. Named deployments and checkouts share
+that reservation. Running plain `--server` again in the same checkout reopens
+the active browser session. If another process occupies the port, Composer
+uses a temporary one and retries the saved port on the next launch.
+
+Use these arguments with either launcher. Choose an available port that
+another repository has not reserved.
+
+| Arguments | Effect |
+| --- | --- |
+| `--server --wizard-port 18510` | Use port 18510 for one session. |
+| `--server --reserve-port 18510` | Save port 18510 for future launches. |
+| `--release-port` | Release the idle reservation and exit. |
+
+Each new session gets a fresh private URL. Use the URL printed by the launcher.
 
 The browser opens a local website. Use **Theme** in the header to choose
 **System**, **Light**, or **Dark**. New wizard sessions follow your system
