@@ -197,13 +197,40 @@
     "PulumiProject": "email-verification-discovery",
     "Stack": "shared"
   },
+  "Functions": {
+    "defaultSenderAddress": {
+      "Parameters": {
+        "Address": "text",
+        "Environment": "domain",
+        "Domain": "domain"
+      },
+      "Result": "email",
+      "Template": "{{if contains .Address \"@\"}}{{.Address}}{{else}}{{.Address}}@{{.Environment}}.components.email-verification.{{lower .Domain}}{{end}}"
+    }
+  },
   "Inputs": [
     {
       "Name": "Sender",
       "Label": "SES From address",
-      "Help": "Enter the full address of a mailbox you can verify with SES. Use a separate identity for each deployment and environment.",
+      "Help": "Enter a mailbox name such as verify to use the shared deployment domain, or a full address you can verify with SES. Use a distinct sender for each stack.",
       "Kind": "email",
-      "GitHubVariable": "BENCH_SENDER"
+      "GitHubVariable": "BENCH_SENDER",
+      "Compose": {
+        "Function": "defaultSenderAddress",
+        "DefaultInput": "verify",
+        "UseLegacyValueAsInput": true,
+        "Parameters": {
+          "Address": {
+            "Source": "userInput"
+          },
+          "Environment": {
+            "Source": "environment"
+          },
+          "Domain": {
+            "Source": "deploymentDomain"
+          }
+        }
+      }
     },
     {
       "Name": "Recipient",
