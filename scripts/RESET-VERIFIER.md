@@ -1,0 +1,52 @@
+# One-time email verifier reset
+
+Use this branch in the **original deployment checkout**. Close the wizard and stop
+other deployments first. The reset reads the checkout binding and the corresponding
+records under `~/.infra-composer`. It works independently of the current manifest,
+Go launcher and workspace conversion helper. No mode argument is needed.
+
+Use Python 3.10+, AWS CLI v2, the original AWS SSO profile and Pulumi CLI v3.
+If prompted, run `aws sso login --profile YOUR_PROFILE`. Install vault support with
+`python -m pip install cryptography`. The GitHub CLI with environment administration
+access is needed only if the deployment has completed GitHub setup receipts.
+
+```powershell
+python scripts/reset_verifier.py
+python scripts/reset_verifier.py --apply
+```
+
+The first command inventories the deployment. The second repeats the checks
+and asks you to type the exact deletion phrase including the AWS account.
+There is no countdown or automatic approval. Do not proceed if anything else
+uses these stacks or the GitHub environments shown.
+
+For a legacy deployment, supply the original index S3 backend when asked
+or pass `--index-backend s3://bucket/prefix` to both commands. This is the Pulumi
+state location, not the public discovery URL. Use `--no-index` only if the
+legacy deployment never had an index. Named deployments use the saved index.
+Use the original Composer vault password when asked. An independently managed
+legacy index may also require its Pulumi passphrase and a Cloudflare token.
+
+## Scope
+
+- The reset verifies the AWS account and Pulumi identities, removes protection
+  from managed resources and destroys the saved test environments before their
+  dedicated discovery stack. It verifies each stack is empty before removing it.
+  This deletes test data, user pools, API domains, DNS records and other managed
+  resources. Provider recovery windows such as KMS scheduled deletion still apply.
+- It removes matching GitHub deployment environments with completed receipts,
+  including secrets and protections. It leaves externally provisioned IAM roles,
+  OIDC providers, DNS zones, domains and SSO profiles alone.
+- It empties and deletes dedicated Composer-created state buckets with matching
+  receipts and recognized contents, including historical versions. It retains
+  externally supplied buckets and their history. It never sweeps the account for
+  orphans or deletes other deployment registrations.
+- After remote cleanup, it deletes the listed local vaults, settings, reports,
+  checkout binding, generated test-host files and matching registry entry.
+  Back up anything you need before confirming. On failure, stop and resolve the
+  reported problem before retrying. Never discard the records to bypass checks.
+
+After success switch back with `git switch main`. If you previously generated
+the legacy manifest, review `git diff -- deploy.json` and restore that file with
+`git restore -- deploy.json` only if it contains just the generated legacy changes.
+Run `.\\deploy.bat --server` or `./deploy.sh --server` to start fresh.
