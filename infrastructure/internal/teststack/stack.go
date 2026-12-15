@@ -70,6 +70,9 @@ var deploymentName = regexp.MustCompile(`^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$`)
 // because its suffix happens to match the requested environment.
 func (s Settings) scope(project, stack string) (ownership.Metadata, error) {
 	m := ownership.Metadata{Application: project, Feature: "verification"}
+	if s.Mobile.PrimaryHostname != "" && (!s.Mobile.Named || s.Mobile.PrimaryHostname != s.Mobile.BaseDomain || s.Mobile.Hostname != s.Environment+"."+s.Mobile.BaseDomain) {
+		return m, fmt.Errorf("primary hostname must be the named deployment base domain")
+	}
 	if s.Project == "" && s.Environment == "" && !s.Mobile.Named && s.Mobile.Hostname == "" && strings.HasPrefix(stack, "test-") {
 		m.Environment, m.Domain, m.Deployment, m.Owner = stack, s.Domain, project+"-"+stack, "email-verification-testhost"
 		return m, m.Validate()
@@ -80,7 +83,9 @@ func (s Settings) scope(project, stack string) (ownership.Metadata, error) {
 	suffix := s.Project[strings.LastIndexAny(s.Project, ".-")+1:]
 	digest := sha256.Sum256([]byte(s.Project))
 	slug := fmt.Sprintf("%s-%x", suffix[:min(12, len(suffix))], digest[:6])
-	if stack != slug+"-"+s.Environment || s.Mobile.Hostname != "env-"+s.Environment+"-"+slug+"."+s.Mobile.BaseDomain || s.Mobile.DNSZone != s.Mobile.BaseDomain {
+	legacyHost := "env-" + s.Environment + "-" + slug + "." + s.Mobile.BaseDomain
+	shortHost := s.Mobile.Named && s.Mobile.Hostname == s.Environment+"."+s.Mobile.BaseDomain
+	if stack != slug+"-"+s.Environment || (!shortHost && s.Mobile.Hostname != legacyHost) || s.Mobile.DNSZone != s.Mobile.BaseDomain {
 		return m, fmt.Errorf("stack or API hostname does not match the named deployment")
 	}
 	// Composer supplies the full repository owner through AWS default tags.

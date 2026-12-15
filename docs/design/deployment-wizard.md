@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/35a1323165668db42968dd50f352d02f6b6a658d/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/d0df070ff76bee612105d64399f50b25fd34624a/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -140,15 +140,15 @@ Keep backups of the vault, unlock password, state URL and Pulumi passphrase.
 S3 encryption, Pulumi secret encryption and the local vault are distinct protections.
 
 The wizard remembers the sender and recipient per environment. Entering
-`verify` in `dev` with shared base domain `apexfission.com` previews
-`verify@dev.components.email-verification.apexfission.com`. The preview updates
+`verify` in `dev` with base domain `demo.email-verification.apexfission.com` previews
+`verify@dev.demo.email-verification.apexfission.com`. The preview updates
 as you type. A saved mailbox name follows changes to the shared domain.
 A saved full address stays unchanged. The domain and provider flags below
 apply only to legacy deployments.
 
 | Prompt | Example | What to do |
 | --- | --- | --- |
-| SES From address (`--sender`) | `verify` or `verify-demo@example.com` | A local part uses `<environment>.components.email-verification.<base-domain>`. The interactive default is `verify`. An explicit full address can use a different domain. Use an inbox you can access to confirm the SES email identity. |
+| SES From address (`--sender`) | `verify` or `verify-demo@example.com` | A local part uses `<environment>.<base-domain>` or just `<base-domain>` for the primary. The interactive default is `verify`. An explicit full address can use a different domain. Use an inbox you can access to confirm the SES email identity. |
 | Test recipient (`--recipient`) | `tester@example.com` | Use the full address that will receive the code. In the SES sandbox, verify it in the deployment's AWS region before testing. |
 | Ownership domain (`--domain`) | `apexfission.com` | Enter the base domain. It also supplies tags, reports, and the default Android API hostname. |
 | Public DNS provider (`--dnsprovider`) | `route53` or `cloudflare` | Select the provider serving the sender domain. The mobile API uses it by default. |
@@ -302,12 +302,25 @@ custom auto-naming rules, and name availability.
 
 ## Android demo endpoint
 
-Each wizard-managed stack derives its HTTPS hostname from the selected
-environment and the base domain. For `dev` and `apexfission.com`, the
-default API is `https://dev.components.email-verification.apexfission.com`
-and the default From address is
-`verify@dev.components.email-verification.apexfission.com`. Preview and Deploy
-include the certificate, DNS records, and authenticated API. See the [mobile demo contract and DNS settings](test-host.md#connect-an-android-demo).
+Each named environment publishes `https://<environment>.<base-domain>`.
+Use a distinct shared base domain per deployment group. The shared index keeps
+its deployment-specific hostname. On the first upgrade, review the planned
+replacement of older slug-based API domains and certificates. Refresh any
+clients that store their old URL.
+
+In **Shared index → Actions → Configure domain and credentials**, choose
+**Primary environment** (default **None**). The selected environment also
+publishes the base domain on the same authenticated API stage. For example,
+with `dev` selected and `demo.email-verification.apexfission.com` as the base,
+both `dev.demo.email-verification.apexfission.com` and
+`demo.email-verification.apexfission.com` serve the API. The suggested sender
+becomes `verify@demo.email-verification.apexfission.com`. Explicit full
+addresses remain unchanged. The demo’s production restrictions still apply.
+
+Confirm changes by typing the deployment name. Update `BENCH_DOMAIN_RECORD`
+for affected CI environments. Deploy the former primary first to release its
+alias before deploying the new primary. Check that the base hostname is free
+and the suggested sender mailbox can receive SES verification mail.
 
 ## Actions
 

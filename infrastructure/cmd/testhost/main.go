@@ -32,7 +32,7 @@ func mobileSettings(get func(string) string) teststack.MobileSettings {
 			zoneID = strings.ToLower(zoneID)
 		}
 		return teststack.MobileSettings{
-			Named: true, BaseDomain: get("deploymentDomain"), Hostname: get("deploymentHostname"),
+			Named: true, PrimaryHostname: get("deploymentPrimaryHostname"), BaseDomain: get("deploymentDomain"), Hostname: get("deploymentHostname"),
 			DNSProvider: get("deploymentDNSProvider"), DNSZone: get("deploymentDomain"),
 			DNSZoneID: zoneID,
 		}

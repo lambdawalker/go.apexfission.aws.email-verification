@@ -14,7 +14,7 @@ def select_legacy(root):
     spec = json.loads(path.read_text())
     if not spec.get("DeploymentRegistry"):
         return
-    for key in ("DeploymentRegistry", "DeploymentDomain", "StackIdentity", "StandardIndex"):
+    for key in ("DeploymentRegistry", "DeploymentDomain", "EnvironmentHostnames", "StackIdentity", "StandardIndex"):
         del spec[key]
     spec.update(json.loads((root / "scripts/legacy-testhost.json").read_text()))
     path.write_text(json.dumps(spec, indent=2) + "\n")

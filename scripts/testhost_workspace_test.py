@@ -31,8 +31,9 @@ class WorkspaceTest(unittest.TestCase):
         sender = inputs["Sender"]["Compose"]
         self.assertEqual(sender["DefaultInput"], "verify")
         self.assertTrue(sender["UseLegacyValueAsInput"])
-        self.assertEqual(sender["Parameters"]["Domain"], {"Source": "deploymentDomain"})
-        self.assertEqual(sender["Parameters"]["Environment"], {"Source": "environment"})
+        self.assertEqual(sender["Parameters"]["Domain"], {"Source": "environmentDomain"})
+        self.assertTrue(spec["EnvironmentHostnames"])
+        self.assertNotIn("Environment", sender["Parameters"])
         self.assertEqual(sender["Parameters"]["Address"], {"Source": "userInput"})
 
     def test_named_runner(self):

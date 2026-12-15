@@ -57,6 +57,8 @@
     "testhost.app-demo-confirm": "testhost.app-demo-api",
     "testhost.app-demo-domain-validated": "testhost.app-demo-certificate",
     "testhost.app-demo-mapping": "testhost.app-demo-domain",
+    "testhost.app-primary-demo-domain-validated": "testhost.app-primary-demo-certificate",
+    "testhost.app-primary-demo-mapping": "testhost.app-primary-demo-domain",
     "testhost.app-demo-stage": "testhost.app-demo-api",
     "testhost.app-demo-start": "testhost.app-demo-api",
     "testhost.app-demo-status": "testhost.app-demo-api",
@@ -113,6 +115,12 @@
     "testhost-app-demo-permission-start": "Allows API Gateway to invoke the Start Lambda from POST /v1/verification/start on this API's default stage. The permission scopes invocation to that route.",
     "testhost-app-demo-confirm-permission": "Allows API Gateway to invoke the Confirm Lambda from POST /v1/verification/confirm on this API's default stage. The permission scopes invocation to that route.",
     "testhost-app-demo-status-permission": "Allows API Gateway to invoke the Status Lambda from POST /v1/verification/status on this API's default stage. The permission scopes invocation to that route.",
+    "testhost.app-primary-demo-certificate": "Requests the regional TLS certificate for the primary environment’s additional base hostname.",
+    "testhost.app-primary-demo-certificate-dns": "Proves DNS ownership of the base hostname to ACM.",
+    "testhost.app-primary-demo-domain-validated": "Waits for certificate validation before binding the primary hostname.",
+    "testhost.app-primary-demo-domain": "Serves the primary environment’s API on the shared base hostname over HTTPS.",
+    "testhost.app-primary-demo-mapping": "Maps the base hostname to the same authenticated API stage as the environment hostname.",
+    "testhost.app-primary-demo-hostname": "Routes the base hostname to API Gateway through Route 53 or Cloudflare.",
     "testhost.app-demo-certificate": "Requests an ACM certificate for the environment's mobile API hostname. API Gateway uses it to serve HTTPS after ACM validates control of the hostname through DNS.",
     "testhost.app-demo-certificate-dns": "Publishes the ACM validation CNAME in the selected Cloudflare or Route 53 zone. ACM checks this record to verify control of the hostname before issuing its certificate.",
     "testhost.app-demo-domain-validated": "Waits for ACM to confirm DNS validation and finish issuing the certificate. API Gateway uses the validated certificate to configure the mobile hostname.",
@@ -192,6 +200,7 @@
   },
   "DeploymentRegistry": true,
   "DeploymentDomain": true,
+  "EnvironmentHostnames": true,
   "StackIdentity": true,
   "StandardIndex": {
     "PulumiProject": "email-verification-discovery",
@@ -201,11 +210,10 @@
     "defaultSenderAddress": {
       "Parameters": {
         "Address": "text",
-        "Environment": "domain",
         "Domain": "domain"
       },
       "Result": "email",
-      "Template": "{{if contains .Address \"@\"}}{{.Address}}{{else}}{{.Address}}@{{.Environment}}.components.email-verification.{{lower .Domain}}{{end}}"
+      "Template": "{{if contains .Address \"@\"}}{{.Address}}{{else}}{{.Address}}@{{lower .Domain}}{{end}}"
     }
   },
   "Inputs": [
@@ -223,11 +231,8 @@
           "Address": {
             "Source": "userInput"
           },
-          "Environment": {
-            "Source": "environment"
-          },
           "Domain": {
-            "Source": "deploymentDomain"
+            "Source": "environmentDomain"
           }
         }
       }
