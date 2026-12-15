@@ -14,8 +14,8 @@ import (
 )
 
 type MobileSettings struct {
-	Named                                                 bool
-	Hostname, BaseDomain, DNSProvider, DNSZone, DNSZoneID string
+	Named                                                                  bool
+	PrimaryHostname, Hostname, BaseDomain, DNSProvider, DNSZone, DNSZoneID string
 }
 
 // withOwnershipDefaults fills the hostname and zone for a mobile-enabled stack.
@@ -145,6 +145,12 @@ func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host strin
 	}
 	if err := deployMobileDomain(ctx, name, s, host, api, stage, opts); err != nil {
 		return err
+	}
+	if s.PrimaryHostname != "" {
+		if err := deployMobileDomain(ctx, name+"-primary", s, s.PrimaryHostname, api, stage, opts); err != nil {
+			return err
+		}
+		ctx.Export("testHostMobilePrimaryURL", pulumi.String("https://"+s.PrimaryHostname))
 	}
 	ctx.Export("testHostMobileURL", pulumi.String("https://"+host))
 	ctx.Export("testHostMobileUserPoolID", pool.ID())

@@ -79,6 +79,7 @@ func (m *mocks) NewResource(a pulumi.MockResourceArgs) (string, resource.Propert
 		out["executionArn"] = resource.NewStringProperty("arn:aws:execute-api:us-east-2:123456789012:demo")
 	case "aws:apigatewayv2/domainName:DomainName":
 		fields := a.Inputs["domainNameConfiguration"].ObjectValue().Copy()
+		fields["hostedZoneId"] = resource.NewStringProperty("ZAPIGW")
 		fields["targetDomainName"] = resource.NewStringProperty("d-demo.execute-api.us-east-2.amazonaws.com")
 		out["domainNameConfiguration"] = resource.NewObjectProperty(fields)
 	}

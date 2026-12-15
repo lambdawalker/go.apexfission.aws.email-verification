@@ -278,3 +278,55 @@ func TestNamedDomainResolvesParentZone(t *testing.T) {
 		}
 	}
 }
+
+func TestPrimaryMobileDomain(t *testing.T) {
+	const base = "demo.email-verification.apexfission.com"
+	for _, provider := range []string{"cloudflare", "route53"} {
+		for _, primary := range []bool{false, true} {
+			alias := ""
+			if primary {
+				alias = base
+			}
+			t.Run(provider+"/"+alias, func(t *testing.T) {
+				m := &mocks{}
+				s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: "qa." + base, PrimaryHostname: alias, BaseDomain: base, DNSZone: base, DNSProvider: provider}}
+				if err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", "lion-bc6955ac75f7-qa", m)); err != nil {
+					t.Fatal(err)
+				}
+				hosts := map[string]bool{}
+				certs, mappings, apis, records := 0, 0, 0, 0
+				for _, r := range m.rows {
+					switch r.TypeToken {
+					case "aws:apigatewayv2/api:Api":
+						apis++
+					case "aws:acm/certificate:Certificate":
+						certs++
+					case "aws:apigatewayv2/domainName:DomainName":
+						hosts[r.Inputs["domainName"].StringValue()] = true
+					case "aws:apigatewayv2/apiMapping:ApiMapping":
+						mappings++
+						if r.Inputs["apiId"].StringValue() != "testhost.app-demo-api-id" || r.Inputs["stage"].StringValue() != "testhost.app-demo-stage" {
+							t.Fatal("alias uses different API or stage", r.Inputs)
+						}
+					case "aws:route53/record:Record", "cloudflare:index/dnsRecord:DnsRecord":
+						records++
+						if r.Inputs["name"].StringValue() == base && provider == "route53" && (r.Inputs["type"].StringValue() != "A" || r.Inputs["aliases"].ArrayValue()[0].ObjectValue()["zoneId"].StringValue() != "ZAPIGW") {
+							t.Fatal("expected Route 53 alias")
+						}
+					}
+				}
+				want := 1
+				if primary {
+					want++
+				}
+				if apis != 1 || len(hosts) != want || !hosts["qa."+base] || hosts[base] != primary || certs != want || mappings != want || records != 2*want {
+					t.Fatal(hosts, apis, certs, mappings, records)
+				}
+				s.Mobile.PrimaryHostname = "other." + base
+				if _, err := s.scope("email-verification-testhost", "lion-bc6955ac75f7-qa"); err == nil {
+					t.Fatal("accepted unrelated alias")
+				}
+			})
+		}
+	}
+}

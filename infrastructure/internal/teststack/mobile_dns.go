@@ -128,6 +128,16 @@ func deployMobileDomain(ctx *pulumi.Context, name string, s MobileSettings, host
 	if err != nil {
 		return err
 	}
+	// Route 53 aliases also work when the base domain is the hosted zone apex.
+	if s.DNSProvider == "route53" && host == s.PrimaryHostname {
+		_, err = route53.NewRecord(ctx, name+"-demo-hostname", &route53.RecordArgs{
+			ZoneId: pulumi.String(s.DNSZoneID), Name: pulumi.String(host), Type: pulumi.String("A"),
+			Aliases: route53.RecordAliasArray{route53.RecordAliasArgs{
+				Name: domain.DomainNameConfiguration.TargetDomainName().Elem(), ZoneId: domain.DomainNameConfiguration.HostedZoneId().Elem(), EvaluateTargetHealth: pulumi.Bool(false),
+			}},
+		}, append(opts, pulumi.DependsOn([]pulumi.Resource{mapping}))...)
+		return err
+	}
 	_, err = mobileCNAME(ctx, name+"-demo-hostname", s, pulumi.String(host),
 		domain.DomainNameConfiguration.TargetDomainName().Elem(),
 		append(opts, pulumi.DependsOn([]pulumi.Resource{mapping}))...)

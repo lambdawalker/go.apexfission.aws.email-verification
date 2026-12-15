@@ -92,7 +92,9 @@ AWS credentials and region come from the normal AWS CLI profile/environment.
 
 For [named deployments](deployment-wizard.md#named-deployments), read
 `testHostMobileURL` or use the shared directory. The API origin is
-`https://env-<environment>-<slug>.<domain>`. DNS settings come from the
+`https://<environment>.<domain>`. The optional primary environment also exports
+`testHostMobilePrimaryURL` for `https://<domain>`. Both URLs share the same
+routes, API stage and Cognito authorizer. DNS settings come from the
 deployment. The following naming examples and overrides apply to legacy stacks.
 
 The legacy stack defaults the mobile base domain to
