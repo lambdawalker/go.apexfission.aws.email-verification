@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/13cfd9460dae/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/35a1323165668db42968dd50f352d02f6b6a658d/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -25,6 +25,10 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
 5. The stack is `<slug>-<environment>`. The wizard verifies the API's
    unauthenticated status request returns HTTP 401 and publishes its URL
    and Cognito details to discovery. Use the published origin in Android.
+
+**Global report** shows the shared index and environments for the selected
+deployment. Check the name above the stacks before refreshing or downloading
+a report. Other deployments of the test host have separate reports.
 
 If preview cannot find a public DNS zone, open **Shared index → Actions →
 Configure domain and credentials**. Replace any sample domain such as
