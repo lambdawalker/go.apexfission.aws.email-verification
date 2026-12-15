@@ -40,6 +40,8 @@ class ResetTests(unittest.TestCase):
         self.calls = []
         self.stacks = {"test-dev": True, "shared": True}
         self.versions = []
+        self.markers = []
+        self.active = []
         self.pending = False
         self.fail = False
         for mock in (patch.dict(os.environ, PULUMI_HOME=str(root / "pulumi"), PULUMI_BACKEND_URL=""),
@@ -68,11 +70,15 @@ class ResetTests(unittest.TestCase):
                 keys = [url.split("/", 3)[3] + "/.pulumi/stacks/" + reset.INDEX + "/shared.json.gz"
                         for url in self.locations if url.split("/")[2] == bucket]
                 return [k for k in keys if k.startswith(prefix)]
+            if op == "list-objects-v2":
+                self.assertTrue(args[args.index("--prefix") + 1].endswith("/.pulumi/locks/"))
+                return {"Contents": self.active}
             if op == "list-object-versions":
-                return {"Versions": self.versions}
+                return {"Versions": self.versions, "DeleteMarkers": self.markers}
             if op == "delete-objects":
-                self.assertEqual(json.loads((cwd / "delete.json").read_text())["Objects"], self.versions)
+                self.assertEqual(json.loads((cwd / "delete.json").read_text())["Objects"], self.versions + self.markers)
                 self.versions = []
+                self.markers = []
             elif op not in ("head-bucket", "get-bucket-tagging", "list-objects-v2", "delete-bucket"):
                 raise AssertionError(args)
             return {}
@@ -167,6 +173,39 @@ class ResetTests(unittest.TestCase):
         self.bucket("infra-composer/test-host/.pulumi/stacks/email-verification-testhost/test-dev.json")
         reset.run(self.args)
         self.assertEqual(sum("delete-bucket" in a for _, a in self.calls), 1)
+
+    lock_key = ("infra-composer/test-host/.pulumi/locks/organization/"
+                "email-verification-testhost/test-dev/0e8beda8-8c46-4abf-a7ef-fa64549b1d42.json")
+
+    def test_removed_pulumi_lock_versions(self):
+        self.bucket(self.lock_key)
+        self.versions.append(dict(Key=self.lock_key.replace("organization/", ""), VersionId="old"))
+        self.markers.append(dict(Key=self.lock_key, VersionId="marker"))
+        reset.run(self.args)
+        self.assertTrue(any("delete-bucket" in a for _, a in self.calls))
+
+    def test_live_pulumi_lock_blocks_teardown(self):
+        self.bucket(self.lock_key)
+        self.active = [{"Key": self.lock_key}]
+        with self.assertRaisesRegex(RuntimeError, "Active Pulumi lock"):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a or "delete-objects" in a for _, a in self.calls))
+
+    def test_new_lock_during_listing_blocks_teardown(self):
+        self.bucket(self.lock_key)
+        self.versions[0]["IsLatest"] = True
+        with self.assertRaisesRegex(RuntimeError, "Active Pulumi lock"):
+            reset.run(self.args)
+        self.assertFalse(any("--yes" in a or "delete-objects" in a for _, a in self.calls))
+
+    def test_other_lock_paths_block_teardown(self):
+        for old, new in [("organization", "other"), ("test-dev", "test-qa"),
+                         ("email-verification-testhost", "other"), ("test-dev/", "test-dev/nested/")]:
+            with self.subTest(new=new):
+                self.bucket(self.lock_key.replace(old, new))
+                with self.assertRaisesRegex(RuntimeError, "Unrecognized state key"):
+                    reset.run(self.args)
+        self.assertFalse(any("--yes" in a or "delete-objects" in a for _, a in self.calls))
 
     def test_unrelated_object(self):
         self.bucket("other/file")

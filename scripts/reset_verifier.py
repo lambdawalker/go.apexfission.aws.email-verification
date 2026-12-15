@@ -451,6 +451,11 @@ def bucket_versions(owner, targets):
     require(not locks.get("Contents"), "Active Pulumi lock in the state bucket")
     listing = owner.s3("list-object-versions")
     require(not listing.get("IsTruncated"), "Incomplete S3 listing")
+    # Recheck live versions in case another process acquired a lock after
+    # list-objects-v2. A latest delete marker is a released lock.
+    for version in listing.get("Versions", []):
+        if version["Key"].startswith(prefix + "locks/"):
+            require(not version.get("IsLatest"), "Active Pulumi lock in the state bucket")
     objects = []
     for v in listing.get("Versions", []) + listing.get("DeleteMarkers", []):
         key = v["Key"]
@@ -462,7 +467,9 @@ def bucket_versions(owner, targets):
                 continue
             path = re.escape(t.project + "/" + t.stack)
             allowed |= bool(re.fullmatch(r"stacks/" + path + r"\.json(?:\.gz)?(?:\.bak)?", tail)
-                            or re.fullmatch(r"(?:history|backups|locks)/" + path + r"/[^/]+", tail))
+                            or re.fullmatch(r"(?:history|backups|locks)/" + path + r"/[^/]+", tail)
+                            or re.fullmatch(r"locks/organization/" + path +
+                                            r"/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json", tail))
         require(allowed, f"Unrecognized state key {tail}. Retaining state.")
         objects.append({"Key": key, "VersionId": v["VersionId"]})
     return objects
@@ -581,7 +588,8 @@ def main():
     try:
         run(args)
     except (RuntimeError, OSError, ValueError, KeyError, TypeError, EOFError, KeyboardInterrupt) as e:
-        print(f"Stopped: {e}. Check the last completed step before retrying.", file=sys.stderr)
+        detail = str(e).rstrip(".") or "Cancelled"
+        print(f"Stopped: {detail}. Check the last completed step before retrying.", file=sys.stderr)
         return 1
     return 0
 
