@@ -6,7 +6,7 @@ records under `~/.infra-composer`. It works independently of the current manifes
 Go launcher and workspace conversion helper. No mode argument is needed.
 
 Use [uv](https://docs.astral.sh/uv/getting-started/installation/), AWS CLI v2, the original AWS SSO profile and Pulumi CLI v3.
-If prompted, run `aws sso login --profile YOUR_PROFILE`. On first use,
+On first use,
 `uv` selects a compatible Python and installs the locked vault dependency
 in the project’s virtual environment. The GitHub CLI with environment administration
 access is needed only if the deployment has completed GitHub setup receipts.
@@ -20,6 +20,20 @@ The first command inventories the deployment. The second repeats the checks
 and asks you to type the exact deletion phrase including the AWS account.
 There is no countdown or automatic approval. Do not proceed if anything else
 uses these stacks or the GitHub environments shown.
+
+## Authentication
+
+The script checks the AWS identity for each saved profile. When an SSO
+session is missing or expired it starts `aws sso login` for that profile.
+Complete the browser prompt. The script rechecks the AWS account and stops
+if login fails or the account differs. It never retries a destructive
+command automatically.
+
+Cloudflare requires a separate API token. Before unprotecting resources,
+the apply step checks DNS access for each zone in the stack. If the token
+is missing or rejected, enter a token with DNS Edit on the affected zone
+at the hidden prompt. The replacement is used only for this run. A read
+check cannot guarantee that Cloudflare will authorize deletion.
 
 ## Automatic index discovery
 

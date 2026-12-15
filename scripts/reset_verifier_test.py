@@ -322,3 +322,60 @@ class ResetTests(unittest.TestCase):
         reset.run(self.args)
         self.assertFalse(self.stacks)
         self.assertFalse(any("list-buckets" in a for _, a in self.calls))
+
+    def test_expired_sso_login_and_recheck(self):
+        target = reset.discover(self.args.index_backend, False)[-1][0]
+        with patch.object(reset, "command", side_effect=[
+                reset.LoginRequired(), None, {"Account": self.account}]) as calls:
+            target.verify_account()
+        self.assertEqual(calls.call_count, 3)
+        login = calls.call_args_list[1]
+        self.assertEqual(login.args[0], ["aws", "sso", "login", "--profile", "test"])
+        self.assertFalse(login.kwargs["capture"])
+        self.assertEqual(calls.call_args_list[2].args[0][:3], ["aws", "sts", "get-caller-identity"])
+
+    def test_failed_login_never_reaches_teardown(self):
+        for result in ([reset.LoginRequired(), RuntimeError("cancelled")],
+                       [reset.LoginRequired(), None, reset.LoginRequired()],
+                       [reset.LoginRequired(), None, {"Account": "000000000000"}],
+                       [RuntimeError("network failure")]):
+            with patch.object(reset, "command", side_effect=result) as calls:
+                with self.assertRaises(reset.IdentityError):
+                    reset.run(self.args)
+                self.assertEqual(calls.call_count, len(result))
+                self.assertTrue(self.central.exists())
+                self.assertFalse(any("--yes" in c.args[0] for c in calls.call_args_list))
+
+    def test_sso_error_detection(self):
+        for message in ["Error loading SSO Token: Token for attestra does not exist",
+                        "The SSO session associated with this profile has expired or is otherwise invalid.",
+                        "Error when retrieving token from sso: Token has expired and refresh failed"]:
+            self.assertTrue(reset.needs_login(message, "attestra"))
+        config = self.home / "aws-config"
+        config.write_text("[profile attestra]\nsso_session = org\n[profile legacy]\nsso_start_url = https://example.test")
+        with patch.dict(os.environ, AWS_CONFIG_FILE=str(config)):
+            self.assertTrue(reset.needs_login("ExpiredToken", "attestra"))
+            self.assertTrue(reset.needs_login("Unable to locate credentials", "legacy"))
+            self.assertFalse(reset.needs_login("ExpiredToken", "static"))
+            self.assertFalse(reset.needs_login("AccessDenied", "attestra"))
+
+    def test_cloudflare_replacement_token(self):
+        zone = "1" * 32
+        rows = [{"type": "cloudflare:index/dnsRecord:DnsRecord", "inputs": {"zoneId": zone}}]
+        with patch.object(reset, "HTTPSConnection") as connect, patch("getpass.getpass", return_value="new") as prompt:
+            conn = connect.return_value
+            conn.getresponse.side_effect = [SimpleNamespace(status=401),
+                                            SimpleNamespace(status=200, read=lambda: b'{"success":true}')]
+            self.assertEqual(reset.cloudflare_token(rows, "old"), "new")
+            prompt.assert_called_once()
+            self.assertEqual(conn.request.call_count, 2)
+            conn.request.assert_called_with("GET", f"/client/v4/zones/{zone}/dns_records?per_page=1",
+                                            headers={"Authorization": "Bearer new"})
+
+    def test_cloudflare_rejection_stops_before_unprotect(self):
+        with patch.object(reset.Target, "inspect", return_value=[
+                {"type": "cloudflare:index/dnsRecord:DnsRecord", "inputs": {"zoneId": "a"*32},
+                 "protect": True, "urn": "fixture"}]), patch.object(reset, "cloudflare_access", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "Cloudflare token rejected"):
+                reset.run(self.args)
+        self.assertFalse(any("--yes" in a for _, a in self.calls))

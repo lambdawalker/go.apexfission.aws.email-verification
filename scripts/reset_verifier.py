@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import hashlib
+from http.client import HTTPSConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from configparser import RawConfigParser, Error as ConfigError
 
 ROOT = Path(__file__).resolve().parents[1]
 HOME = Path.home() / ".infra-composer"
@@ -34,12 +36,41 @@ def safe(path):
     return path
 
 
+class LoginRequired(RuntimeError):
+    """An AWS identity check needs an interactive SSO session."""
+
+
+class IdentityError(RuntimeError):
+    """A failed identity check must stop discovery as well as teardown."""
+
+
+def needs_login(stderr, profile):
+    message = stderr.casefold()
+    if "sso" in message and any(reason in message for reason in (
+            "expired", "does not exist", "invalid", "refresh failed", "aws sso login")):
+        return True
+    if not any(reason in message for reason in (
+            "expiredtoken", "unable to locate credentials", "invalidclienttokenid",
+            "security token included in the request is expired")):
+        return False
+    # Generic credential errors also occur for static profiles.
+    config = RawConfigParser()
+    try:
+        config.read(Path(os.getenv("AWS_CONFIG_FILE") or Path.home() / ".aws/config"), encoding="utf-8-sig")
+    except ConfigError:
+        raise IdentityError("Cannot parse the AWS profile configuration") from None
+    section = "default" if profile == "default" else "profile " + profile
+    return any(config.get(section, key, fallback="") for key in ("sso_session", "sso_start_url"))
+
+
 def command(args, cwd, env, *, capture=True, missing=None):
     result = subprocess.run(args, cwd=cwd, env=env, text=True, encoding="utf-8",
                             capture_output=capture)
     if result.returncode:
         if missing and missing in (result.stderr or ""):
             return None
+        if args[:3] == ["aws", "sts", "get-caller-identity"] and needs_login(result.stderr or "", env["AWS_PROFILE"]):
+            raise LoginRequired("AWS SSO session unavailable")
         # Never echo stack exports, credentials, or GitHub variable values.
         raise RuntimeError(f"{' '.join(args[:3])} failed. Check the selected profile, permissions and state.")
     if capture:
@@ -59,6 +90,45 @@ def unlock(path, password, magic):
         return AESGCM(key).decrypt(raw[20:32], raw[32:], str(path).encode()).decode()
     except InvalidTag:
         raise RuntimeError(f"Cannot unlock {path}. Check the original path and vault password.") from None
+
+
+def cloudflare_access(token, zones):
+    # Check DNS access without mutating records or following redirects.
+    if not token or not token.isascii() or not token.isprintable():
+        return False
+    for zone in sorted(zones):
+        connection = HTTPSConnection("api.cloudflare.com", timeout=15)
+        try:
+            connection.request("GET", f"/client/v4/zones/{zone}/dns_records?per_page=1",
+                               headers={"Authorization": "Bearer " + token})
+            response = connection.getresponse()
+            if response.status in (400, 401, 403):
+                return False
+            require(response.status == 200 and json.loads(response.read()).get("success") is True,
+                    f"Cloudflare DNS check failed (HTTP {response.status})")
+        except (HTTPException, OSError, ValueError):
+            raise RuntimeError("Could not verify Cloudflare DNS access. Check connectivity and zone configuration") from None
+        finally:
+            connection.close()
+    return True
+
+
+def cloudflare_token(resources, token):
+    zones = set()
+    for r in resources:
+        if r["type"].startswith("cloudflare:"):
+            zone = (r.get("inputs") or {}).get("zoneId") or (r.get("outputs") or {}).get("zoneId")
+            require(isinstance(zone, str) and re.fullmatch("[a-fA-F0-9]{32}", zone),
+                    "Cannot verify Cloudflare zone in the saved stack")
+            zones.add(zone)
+    token = (token or "").strip()
+    if token and cloudflare_access(token, zones):
+        return token
+    if token:
+        print("Cloudflare rejected the saved token or it lacks DNS access. AWS SSO is separate.")
+    token = getpass.getpass("Cloudflare API token with DNS Edit for the deployment zone: ").strip()
+    require(cloudflare_access(token, zones), "Cloudflare token rejected. Check DNS permissions for this zone")
+    return token
 
 
 @dataclass
@@ -85,6 +155,8 @@ class Target:
             require(r["Stack"] == self.stack and all(r[k] == s[k] for k in ("Account", "Region", "Backend")),
                     f"Stack receipt mismatch for {self.stack}")
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("AWS_", "PULUMI_"))}
+        if os.getenv("AWS_CONFIG_FILE"):
+            self.env["AWS_CONFIG_FILE"] = os.environ["AWS_CONFIG_FILE"]
         self.env.update(AWS_PROFILE=s["Profile"], AWS_REGION=s["Region"], AWS_DEFAULT_REGION=s["Region"],
                         AWS_PAGER="", PULUMI_BACKEND_URL=s["Backend"], PULUMI_SKIP_UPDATE_CHECK="true")
         self.cwd = ROOT
@@ -98,11 +170,22 @@ class Target:
                         "--expected-bucket-owner", self.saved["Account"], *args, **kw)
 
     def verify_account(self):
+        profile = self.saved["Profile"]
         try:
             user = self.aws("sts", "get-caller-identity")
+        except LoginRequired:
+            print(f"AWS SSO sign-in required for {profile}. Complete login in the browser.", flush=True)
+            try:
+                login_env = {k: v for k, v in self.env.items()
+                             if k not in ("PULUMI_CONFIG_PASSPHRASE", "CLOUDFLARE_API_TOKEN")}
+                command(["aws", "sso", "login", "--profile", profile], self.cwd, login_env, capture=False)
+                user = self.aws("sts", "get-caller-identity")
+            except RuntimeError:
+                raise IdentityError(f"AWS SSO login or identity verification failed for {profile}") from None
         except RuntimeError:
-            raise RuntimeError(f"Check AWS credentials. For SSO run aws sso login --profile {self.saved['Profile']}") from None
-        require(user["Account"] == self.saved["Account"], "AWS account mismatch")
+            raise IdentityError(f"Cannot verify AWS identity for {profile}. Check AWS configuration and connectivity") from None
+        if user.get("Account") != self.saved["Account"]:
+            raise IdentityError(f"AWS account mismatch for {profile}")
 
     def verify(self):
         self.verify_account()
@@ -174,8 +257,7 @@ class Target:
                 path = folder / "credentials.bin"
                 if not token and path.exists():
                     token = json.loads(unlock(path, password, b"ICV1")).get("cloudflare")
-            self.env["CLOUDFLARE_API_TOKEN"] = token or getpass.getpass("Cloudflare API token: ")
-            require(self.env["CLOUDFLARE_API_TOKEN"], "Missing Cloudflare token")
+            self.env["CLOUDFLARE_API_TOKEN"] = cloudflare_token(self.resources, token)
 
     def destroy(self):
         self.verify()
@@ -327,6 +409,8 @@ def legacy_index(name, shared, targets, url, region, backend, no_index):
                     incomplete.append(location)
                     continue
                 state = target.pulumi("stack", "export", "--stack", "shared")["deployment"]
+            except IdentityError:
+                raise
             except RuntimeError:
                 incomplete.append(location)
                 continue
@@ -532,7 +616,7 @@ def run(args):
         for bucket, owner in list(owners.items()):
             marker = owner.records / "reset-bucket.json"
             if marker.exists() and read(marker) == {"bucket": bucket}:
-                require(owner.aws("sts", "get-caller-identity")["Account"] == account, "Wrong AWS account")
+                owner.verify_account()
                 if owner.s3("head-bucket", missing="(404)") is None:
                     print("Already deleted:", bucket)
                     targets = [t for t in targets if t.bucket != bucket]
