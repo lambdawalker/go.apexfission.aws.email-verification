@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/49534f2a0781/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/d1d412687016/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -32,7 +32,9 @@ Configure domain and credentials**. Replace any sample domain such as
 Check the Route 53 account or Cloudflare token has access to that zone.
 Clear a stale zone ID for automatic lookup or enter the matching parent
 zone ID. Save and retry the shared index preview in the same deployment.
-A failed preview requires no teardown.
+A failed preview requires no teardown. On retry, Composer updates the saved
+`ic:domain` tag on its state bucket after verifying the bucket receipt and
+ownership tags. Keep the existing backend and deployment selected.
    Deployment reports are self-contained HTML files with the multi-level
    topology. Treat downloaded reports as private infrastructure inventories.
 
