@@ -16,7 +16,7 @@ func TestMobileDemoDomainAndAuthorization(t *testing.T) {
 			m := &mocks{}
 			dns := MobileSettings{BaseDomain: "components.email-verification.apexfission.com",
 				DNSZone: "apexfission.com", DNSProvider: provider}
-			s := Settings{Domain: "tags.example.test", Sender: "sender@example.test", Recipient: "tester@example.test",
+			s := Settings{Domain: "tags.example.test", Sender: "sender@example.test",
 				Archive: archive(t), Policy: config.Defaults(), Mobile: dns}
 			err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", "test-qa", m))
 			if err != nil {
@@ -153,7 +153,7 @@ func TestMobileDefaultsUseDeploymentDomain(t *testing.T) {
 func TestMobileDNSLookupFailureIsActionableBeforeRegistration(t *testing.T) {
 	m := &mocks{zoneLookupErr: errors.New("no matching Route 53 Hosted Zone found: fixture private diagnostic")}
 	s := Settings{
-		Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test",
+		Domain: "example.test", Sender: "sender@example.test",
 		Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{DNSProvider: "route53"},
 	}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) },
@@ -188,7 +188,7 @@ func TestCloudflareZoneLookupRejectsAmbiguousResultAndHidesProviderResponse(t *t
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := Settings{
-				Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test",
+				Domain: "example.test", Sender: "sender@example.test",
 				Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{DNSProvider: "cloudflare"},
 			}
 			err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) },
@@ -217,7 +217,7 @@ func TestExplicitCloudflareZoneSkipsLookup(t *testing.T) {
 func TestNamedDeployment(t *testing.T) {
 	const stack = "lion-bc6955ac75f7-qa"
 	const host = "env-qa-lion-bc6955ac75f7.example.test"
-	s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: host, BaseDomain: "example.test", DNSZone: "example.test", DNSProvider: "route53"}}
+	s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: host, BaseDomain: "example.test", DNSZone: "example.test", DNSProvider: "route53"}}
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", stack, m))
 	if err != nil {
@@ -289,7 +289,7 @@ func TestPrimaryMobileDomain(t *testing.T) {
 			}
 			t.Run(provider+"/"+alias, func(t *testing.T) {
 				m := &mocks{}
-				s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: "qa." + base, PrimaryHostname: alias, BaseDomain: base, DNSZone: base, DNSProvider: provider}}
+				s := Settings{Project: "verification-lion", Environment: "qa", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{Named: true, Hostname: "qa." + base, PrimaryHostname: alias, BaseDomain: base, DNSZone: base, DNSProvider: provider}}
 				if err := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", "lion-bc6955ac75f7-qa", m)); err != nil {
 					t.Fatal(err)
 				}

@@ -12,7 +12,7 @@ import (
 func TestEveryLambdaHasOneResponsibility(t *testing.T) {
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestEveryLambdaHasOneResponsibility(t *testing.T) {
 func TestExecutionRolesHaveOnlyTaskPermissions(t *testing.T) {
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +140,7 @@ func TestExecutionRolesHaveOnlyTaskPermissions(t *testing.T) {
 func TestExistingFunctionIdentitiesAreAdopted(t *testing.T) {
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if err != nil {
 		t.Fatal(err)

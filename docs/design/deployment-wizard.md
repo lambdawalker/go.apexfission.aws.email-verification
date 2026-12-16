@@ -19,7 +19,7 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
    backend, then preview and deploy Composer's standard index. Confirm that the artifact tree shows one `shared-index` group and
    the directory responds at `https://index-<slug>.<domain>/v1/environments`.
 4. Create a non-production environment such as `dev`. Enter a sender mailbox name or full
-   address and a full recipient address. Choose a distinct sender mailbox for
+   address. Testers supply the destination when starting verification. Choose a distinct sender mailbox for
    each stack and complete SES verification. Sandbox recipients also need
    verification. Preview, check the target and approve the saved plan.
 5. The stack is `<slug>-<environment>`. The wizard verifies the API's
@@ -139,7 +139,7 @@ never saved. The Pulumi passphrase is passed through the process environment.
 Keep backups of the vault, unlock password, state URL and Pulumi passphrase.
 S3 encryption, Pulumi secret encryption and the local vault are distinct protections.
 
-The wizard remembers the sender and recipient per environment. Entering
+The wizard remembers the sender per environment. Entering
 `verify` in `dev` with base domain `demo.email-verification.apexfission.com` previews
 `verify@dev.demo.email-verification.apexfission.com`. The preview updates
 as you type. A saved mailbox name follows changes to the shared domain.
@@ -149,9 +149,14 @@ apply only to legacy deployments.
 | Prompt | Example | What to do |
 | --- | --- | --- |
 | SES From address (`--sender`) | `verify` or `verify-demo@example.com` | A local part uses `<environment>.<base-domain>` or just `<base-domain>` for the primary. The interactive default is `verify`. An explicit full address can use a different domain. Use an inbox you can access to confirm the SES email identity. |
-| Test recipient (`--recipient`) | `tester@example.com` | Use the full address that will receive the code. In the SES sandbox, verify it in the deployment's AWS region before testing. |
 | Ownership domain (`--domain`) | `apexfission.com` | Enter the base domain. It also supplies tags, reports, and the default Android API hostname. |
 | Public DNS provider (`--dnsprovider`) | `route53` or `cloudflare` | Select the provider serving the sender domain. The mobile API uses it by default. |
+
+The demo accepts one plain email address per verification request. Redeploy
+existing environments to update the Start function, email worker and IAM
+policy. The old recipient setting and `BENCH_RECIPIENT` variable are ignored.
+Use inboxes you control. To deliver to unverified addresses outside verified
+domains, the sending region needs [SES production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html).
 
 The test stack creates an SES email-address identity. The chosen address must
 be able to receive the SES verification email. Provision a mailbox or forwarding
@@ -234,7 +239,7 @@ environment or the project name for all environments and the shared index.
 Close the dialog or press Esc to cancel before the final confirmation.
 See [discovery and teardown](test-host-discovery.md#publish-test-hosts).
 
-In **Settings**, review the SES From address, test recipient and AWS settings.
+In **Settings**, review the SES From address and AWS settings.
 Named deployments reuse the shared domain and DNS provider. Edit the sender
 to preview the resolved address before continuing. Previously saved full sender
 addresses are carried forward. The wizard highlights invalid fields as you edit.
@@ -395,7 +400,7 @@ cannot be read back. Change `--github-secret-version` or use `--force-reconcile`
 to redeliver the existing passphrase. Nothing dispatches a deployment automatically.
 
 Managed variables: `BENCH_PROJECT`, `BENCH_ACCOUNT`, `BENCH_REGION`, `BENCH_BACKEND`,
-`BENCH_ENVIRONMENT`, `BENCH_ROLE_ARN`, `BENCH_SENDER`, `BENCH_RECIPIENT`, `BENCH_DOMAIN`,
+`BENCH_ENVIRONMENT`, `BENCH_ROLE_ARN`, `BENCH_SENDER`, `BENCH_DOMAIN`,
 and `BENCH_DNS_PROVIDER`. For an existing GitHub environment, rerun GitHub setup
 once to set the DNS provider before preview or deploy. Select the matching
 protected environment and target in Actions. Inputs must match its saved scope.

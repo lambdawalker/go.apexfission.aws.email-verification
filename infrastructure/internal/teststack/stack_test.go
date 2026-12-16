@@ -104,7 +104,7 @@ func archive(t *testing.T) string {
 }
 func TestIsolatedStackWiring(t *testing.T) {
 	m := &mocks{}
-	s := Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()}
+	s := Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()}
 	e := pulumi.RunErr(func(ctx *pulumi.Context) error { return Deploy(ctx, s) }, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if e != nil {
 		t.Fatal(e)
@@ -155,8 +155,8 @@ func TestIsolatedStackWiring(t *testing.T) {
 					t.Fatal("wrong sender")
 				}
 			case "start":
-				if vars["RECIPIENT"].StringValue() != s.Recipient {
-					t.Fatal("wrong recipient")
+				if _, ok := vars["RECIPIENT"]; ok {
+					t.Fatal("start must use the request address")
 				}
 			case "confirm", "status", "cleanup":
 			default:
@@ -205,8 +205,11 @@ func TestIsolatedStackWiring(t *testing.T) {
 						t.Fatal("API role contains worker privileges")
 					}
 
-					if action == "ses:SendEmail" && len(stmt.Condition) == 0 {
-						t.Fatal("unrestricted recipient")
+					if action == "ses:SendEmail" {
+						from, _ := stmt.Condition["StringEquals"].(map[string]any)
+						if len(stmt.Condition) != 1 || len(from) != 1 || from["ses:FromAddress"] != s.Sender {
+							t.Fatal("expected only the sender restriction", stmt.Condition)
+						}
 					}
 				}
 			}
@@ -223,7 +226,7 @@ func TestUnsafePolicyCannotProvision(t *testing.T) {
 	c := config.Defaults()
 	c.RetentionSeconds = 1
 	e := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: c})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: c})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if e == nil {
 		t.Fatal("unsafe policy accepted")
@@ -271,7 +274,7 @@ func assertAPIPermission(t *testing.T, r pulumi.MockResourceArgs, action string)
 func TestMigrationPreservesSecretsAndRehomesVerificationResources(t *testing.T) {
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +315,7 @@ func TestMigrationPreservesSecretsAndRehomesVerificationResources(t *testing.T) 
 func TestFeatureComponentsShareModuleAncestor(t *testing.T) {
 	m := &mocks{}
 	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
-		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Recipient: "tester@example.test", Archive: archive(t), Policy: config.Defaults()})
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults()})
 	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
 	if err != nil {
 		t.Fatal(err)

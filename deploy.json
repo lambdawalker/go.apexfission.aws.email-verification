@@ -103,13 +103,13 @@
     "verification.runtime-encryption": "Generates a separate 32-byte key for encrypting queued email payloads. Start seals the proof while it waits in DynamoDB and the email worker opens it just before sending.",
     "verification.runtime-secrets": "Stores the proof HMAC key and the email payload encryption key in AWS Secrets Manager. The Start, Confirm, and Email Lambdas can read this secret. The container is protected in Pulumi and has a seven-day deletion recovery window.",
     "verification.runtime-secret-values": "Publishes the generated HMAC and encryption keys as one Secrets Manager version. Authorized Lambdas depend on the populated version before they load the keys for proof handling.",
-    "verification.runtime-sender": "Registers the configured From address in Amazon SES. Complete SES verification for this address before sending mail. The demo's email role restricts delivery to the configured sender and test recipient.",
+    "verification.runtime-sender": "Registers the configured From address in Amazon SES. Complete SES verification for this address before sending mail. The demo's email role restricts delivery to the configured sender.",
     "testhost.app-demo-users": "Stores the Android demo's Cognito users and issues tokens for the mobile API. Administrators create the users, and the API authorizer trusts tokens from this specific pool.",
     "testhost.app-demo-android": "Registers the Android demo as a public Cognito client. It supports Secure Remote Password sign-in and token refresh. API Gateway uses this client ID when checking which tokens may call the demo routes.",
     "testhost.app-demo-api": "Hosts the authenticated start, confirm, and status HTTP routes, each connected to its own Lambda. Android clients use the environment's HTTPS hostname. The default execute-api URL is disabled.",
     "testhost.app-demo-stage": "Publishes updates to the HTTP API routes automatically on the default stage. The default route throttle allows five requests per second with a burst of ten.",
     "testhost.app-demo-auth": "Checks Cognito JWTs presented in the Authorization header before forwarding requests. It restricts the issuer to the demo user pool and the audience to the Android app client.",
-    "testhost.app-demo-start": "Accepts POST /v1/verification/start from authenticated demo clients. Its integration invokes Start to bind the operation and queue a code for the configured test recipient.",
+    "testhost.app-demo-start": "Accepts POST /v1/verification/start from authenticated demo clients. Its integration invokes Start to bind the operation and queue a code for the address supplied with the request.",
     "testhost.app-demo-confirm": "Accepts POST /v1/verification/confirm from authenticated demo clients and sends the code and proof to Confirm for validation against the caller's existing operation.",
     "testhost.app-demo-status": "Accepts POST /v1/verification/status from authenticated demo clients and calls Status to report progress for the caller's operation.",
     "testhost-app-demo-permission-start": "Allows API Gateway to invoke the Start Lambda from POST /v1/verification/start on this API's default stage. The permission scopes invocation to that route.",
@@ -129,7 +129,7 @@
     "testhost.app-demo-hostname": "Publishes the DNS CNAME that resolves the mobile hostname to the regional API Gateway custom domain. Requests then use the ACM certificate and API mapping associated with that hostname.",
     "verification.runtime": "Groups the proof secrets, SES sender identity, and scheduled email, signing, and cleanup Lambdas. Each worker has its own role, log group, and EventBridge rule. The host integrates these workers with its own API and records.",
     "email-verification": "Groups the reusable verification backend and runtime. Together they store transaction state, protect proof material, send verification emails, sign confirmed results, and remove spent proofs. The demo supplies its own API and acceptance.",
-    "testhost-app-start-lambda": "Checks the configured recipient and authorization window, then records the host operation and starts a verifier transaction with an encrypted email payload. The scheduled Email Lambda handles delivery.",
+    "testhost-app-start-lambda": "Validates the requested email address and authorization window, then records the host operation and starts a verifier transaction with an encrypted email payload. The scheduled Email Lambda handles delivery.",
     "testhost.app-start-role": "The identity assumed by the Start Lambda. Its policies separate verifier access from the host records and CloudWatch access needed for preparing a new verification.",
     "testhost.app-start-logs": "Retains CloudWatch logs for the Start Lambda for seven days. Use this group to investigate problems with opening verification requests.",
     "testhost.app-demo-invoke-start": "Forwards the authenticated start route to the Start Lambda using API Gateway's HTTP API payload format 2.0. API Gateway returns that handler's HTTP response to the app.",
@@ -153,7 +153,7 @@
     "verification.runtime-email": "Runs once per minute to send pending verification emails. This EventBridge rule gives the Email worker its own schedule, independent of the other verification tasks.",
     "verification.runtime-email-target": "Routes each tick from the Email rule to the Email Lambda. EventBridge retries delivery to Lambda up to twice and drops events older than 120 seconds.",
     "verification-runtime-email-permission": "Allows EventBridge to invoke the Email Lambda only from its designated scheduled rule. The target uses this grant to deliver each tick.",
-    "verification.runtime-email-access": "Allows the Email Lambda to scan and update verifier transactions and fetch the proof secret. SES SendEmail is scoped to the registered identity, From address, and configured demo recipient.",
+    "verification.runtime-email-access": "Allows the Email Lambda to scan and update verifier transactions and fetch the proof secret. SES SendEmail is scoped to the registered identity and From address.",
     "verification.runtime-email-logging": "Lets the Email Lambda create streams and write log events in the Email CloudWatch group. The grant applies only to streams in that group.",
     "verification-runtime-signing-lambda": "Finds confirmed transactions ready for signing and asks KMS to sign their verification evidence with ES256. It saves the signed assertion in the verifier table for host acceptance.",
     "verification.runtime-signing-role": "The identity assumed by the Signing Lambda. Its task policies cover verifier records and signature requests to the dedicated KMS key, along with its own CloudWatch log group.",
@@ -236,13 +236,6 @@
           }
         }
       }
-    },
-    {
-      "Name": "Recipient",
-      "Label": "Test recipient",
-      "Help": "Enter the full address that receives the code. In the SES sandbox, verify this address in the deployment region.",
-      "Kind": "email",
-      "GitHubVariable": "BENCH_RECIPIENT"
     }
   ]
 }

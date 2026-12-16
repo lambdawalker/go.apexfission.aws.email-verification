@@ -29,10 +29,10 @@ import (
 const kind = "apexfission:email-verification:TestHost"
 
 type Settings struct {
-	Project, Environment               string
-	Domain, Sender, Recipient, Archive string
-	Policy                             config.Config
-	Mobile                             MobileSettings
+	Project, Environment    string
+	Domain, Sender, Archive string
+	Policy                  config.Config
+	Mobile                  MobileSettings
 }
 
 func (s Settings) Validate() error {
@@ -42,11 +42,8 @@ func (s Settings) Validate() error {
 	if s.Policy.TimeoutSeconds > 30 {
 		return fmt.Errorf("test host timeout must be at most 30 seconds")
 	}
-	for _, value := range []string{s.Sender, s.Recipient} {
-		a, e := mail.ParseAddress(value)
-		if e != nil || a.Address != value {
-			return fmt.Errorf("sender and recipient must be plain email addresses")
-		}
+	if a, err := mail.ParseAddress(s.Sender); err != nil || a.Address != s.Sender {
+		return fmt.Errorf("sender must be a plain email address")
 	}
 	if s.Archive == "" {
 		return fmt.Errorf("Lambda archive required")
@@ -169,7 +166,7 @@ func factory(s Settings, mobileHost string, group *infra.FeatureGroup) adapter.F
 		if err != nil {
 			return adapter.Registered{}, err
 		}
-		runtime, err := infra.NewRuntime(verificationScope, "verification.runtime", infra.RuntimeArgs{Backend: backend, Policy: s.Policy, Sender: s.Sender, AllowedRecipients: []string{s.Recipient}, WorkerCode: pulumi.NewFileArchive(s.Archive), HostID: hostID, Issuer: issuer, Migration: &infra.Migration{Parent: component, Prefix: name}}, group.ChildOptions(awslabels.Option(verificationScope))...)
+		runtime, err := infra.NewRuntime(verificationScope, "verification.runtime", infra.RuntimeArgs{Backend: backend, Policy: s.Policy, Sender: s.Sender, WorkerCode: pulumi.NewFileArchive(s.Archive), HostID: hostID, Issuer: issuer, Migration: &infra.Migration{Parent: component, Prefix: name}}, group.ChildOptions(awslabels.Option(verificationScope))...)
 		if err != nil {
 			return adapter.Registered{}, err
 		}
@@ -258,9 +255,6 @@ func deployAPIAction(ctx *pulumi.Context, name, action string, s Settings, hostI
 		return nil, nil, err
 	}
 	env["HOST_TABLE"], env["HOST_ID"] = table.Name, pulumi.String(hostID)
-	if action == "start" {
-		env["RECIPIENT"] = pulumi.String(s.Recipient)
-	}
 	logical := strings.ReplaceAll(base+"-lambda", ".", "-")
 	physical, err := awsnames.LambdaFunctionName(logical, nil)
 	if err != nil {

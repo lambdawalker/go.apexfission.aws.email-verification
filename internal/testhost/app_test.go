@@ -17,11 +17,13 @@ import (
 )
 
 type mailbox struct {
-	proof v.Proofs
-	calls int
+	proof   v.Proofs
+	address string
+	calls   int
 }
 
-func (m *mailbox) Send(_ context.Context, _ string, p v.Proofs) error {
+func (m *mailbox) Send(_ context.Context, address string, p v.Proofs) error {
+	m.address = address
 	m.proof = p
 	m.calls++
 	return nil
@@ -62,7 +64,7 @@ func (f *fixture) restart(t *testing.T) {
 		t.Fatal(e)
 	}
 	protector, _ := v.NewAESProtector([]byte(strings.Repeat("e", 32)))
-	f.app = &App{Host: host, Service: svc, Store: f.host, Protector: protector, Policy: policy, HostID: "test", Recipient: f.input.Email, Now: clock}
+	f.app = &App{Host: host, Service: svc, Store: f.host, Protector: protector, Policy: policy, HostID: "test", Now: clock}
 	trust := func(context.Context) (v.Trust, error) {
 		return pinnedTrust{"test-issuer", "test-key", v.KeyTrust{Public: &f.key.PublicKey, State: "active", SigningFrom: f.now.Add(-time.Hour), SigningUntil: f.now.Add(time.Hour), AcceptUntil: f.now.Add(time.Hour), CheckedAt: f.now}}, nil
 	}
@@ -201,9 +203,33 @@ func TestWorkerCursorSurvivesRestart(t *testing.T) {
 		t.Fatal(p.cursors)
 	}
 }
-func TestRecipientAndClientProofRequired(t *testing.T) {
+func TestPerRequestRecipient(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	for _, bad := range []string{"", "invalid", "Tester <tester@example.com>", "a@example.com,b@example.com", "a@example.com\r\nBcc: b@example.com"} {
+		in := f.input
+		in.Email = bad
+		if out, err := f.app.Handle(ctx, in); err != nil || out.Code != "invalid" {
+			t.Fatalf("invalid address accepted: %+v %v", out, err)
+		}
+	}
+	for _, email := range []string{"one+demo@example.com", "another@example.org"} {
+		f.input.Operation, _ = v.ID()
+		f.input.Email = email
+		if out, err := f.app.Handle(ctx, f.input); err != nil || out.Code != "" {
+			t.Fatalf("start: %+v %v", out, err)
+		}
+		f.step(ctx, f.tx(t))
+		if f.mail.address != email {
+			t.Fatalf("sent to %q, want %q", f.mail.address, email)
+		}
+	}
+}
+
+func TestRecipientBindingAndClientProofRequired(t *testing.T) {
 	f := newFixture(t)
 	in := f.input
+	f.app.Handle(context.Background(), f.input)
 	in.Email = "other@example.com"
 	out, _ := f.app.Handle(context.Background(), in)
 	if out.Code != "invalid" {

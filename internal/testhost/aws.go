@@ -39,7 +39,7 @@ func FromEnvironment(ctx context.Context, action string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := &App{Host: host, Store: hostStore, Policy: policy, HostID: hostID, Recipient: os.Getenv("RECIPIENT"), Now: time.Now}
+	app := &App{Host: host, Store: hostStore, Policy: policy, HostID: hostID, Now: time.Now}
 	if action == "status" {
 		app.Reader, err = v.NewProcessor(store.Store{Client: client, Table: table}, policy, time.Now)
 		return app, err
