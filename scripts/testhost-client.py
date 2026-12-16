@@ -40,7 +40,7 @@ def main():
     parser.add_argument('action', choices=api_actions + ['email', 'signing', 'acceptance', 'cleanup'])
     parser.add_argument('--outputs', type=Path, required=True,
                         help='JSON file from pulumi stack output --json for this deployment')
-    parser.add_argument('--email', help='Configured test recipient; required for start')
+    parser.add_argument('--email', help='Recipient for this verification request; required for start')
     parser.add_argument('--session', type=Path, default=Path('.testhost/session.json'))
     args = parser.parse_args()
     outputs = json.loads(args.outputs.read_text())

@@ -49,13 +49,6 @@
       }
     },
     {
-      "Name": "Recipient",
-      "Label": "Test recipient",
-      "Help": "Enter the full address that receives the code. In the SES sandbox, verify this address in the deployment region.",
-      "Kind": "email",
-      "GitHubVariable": "BENCH_RECIPIENT"
-    },
-    {
       "Name": "DNSProvider",
       "Label": "Public DNS provider",
       "Help": "Choose the provider serving the sender domain. The mobile API uses this provider by default.",

@@ -40,7 +40,6 @@ jobs:
       ACTION: ${{ inputs.action }}
       APPROVE: ${{ inputs.approve }}
       SENDER: ${{ vars.BENCH_SENDER }}
-      RECIPIENT: ${{ vars.BENCH_RECIPIENT }}
       DOMAIN: ${{ vars.BENCH_DOMAIN }}
       DNS_PROVIDER: ${{ vars.BENCH_DNS_PROVIDER }}
       BENCH_ACCOUNT: ${{ vars.BENCH_ACCOUNT }}
@@ -72,7 +71,6 @@ jobs:
           [[ "$ACTION" =~ ^(preview|deploy|status)$ ]]
           if [[ "$ACTION" == deploy ]]; then test "$APPROVE" = true; fi
           test -n "$SENDER"
-          test -n "$RECIPIENT"
           if [[ "$LAYOUT" == legacy ]]; then
             test -n "$DOMAIN"
             test -z "$BENCH_INDEX_RECORD"
@@ -101,4 +99,4 @@ jobs:
           if [[ "$LAYOUT" == legacy ]]; then dns+=(--domain "$DOMAIN" --dnsprovider "$DNS_PROVIDER"); fi
           approval=()
           if [[ "$ACTION" == deploy && "$APPROVE" == true ]]; then approval+=(--approve); fi
-          ./deploy.sh --project "$PROJECT" --non-interactive "${approval[@]}" --environment "$TARGET" --action "$ACTION" --account "$BENCH_ACCOUNT" --region "$BENCH_REGION" --backend "$BENCH_BACKEND" --sender "$SENDER" --recipient "$RECIPIENT" "${dns[@]}"
+          ./deploy.sh --project "$PROJECT" --non-interactive "${approval[@]}" --environment "$TARGET" --action "$ACTION" --account "$BENCH_ACCOUNT" --region "$BENCH_REGION" --backend "$BENCH_BACKEND" --sender "$SENDER" "${dns[@]}"

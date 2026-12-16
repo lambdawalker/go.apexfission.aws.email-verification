@@ -17,7 +17,7 @@ The source remains visible in the repository.
 | Email, signing and cleanup Lambdas | Three reusable feature workers, each scheduled independently with only its task's permissions. |
 | Acceptance Lambda | Host-owned adapter verifies and accepts signed results, then acknowledges them. It has its own schedule and host storage access. |
 | Mobile demo API | The deployment wizard configures a Regional API Gateway, validated ACM certificate, and public DNS for the selected environment. A dedicated Cognito user pool authenticates invited testers. |
-| SES sender identity | Dedicated test sender. Sends only the six-digit code to the configured recipient. Both code and IAM policy restrict the recipient. |
+| SES sender identity | IAM limits sending to the configured sender identity. The request supplies the destination for the six-digit code. |
 | Secrets Manager secret | Two independently generated 32-byte keys for proof HMAC and recoverable email encryption. Pulumi protects secret state; Lambda gets only the secret ARN in its environment. |
 | Four EventBridge rules | Each runs one background responsibility every minute, with its own durable scan cursor. |
 | Separate IAM roles and CloudWatch logs | Status is read-only. Only signing gets KMS Sign; only email gets SES. Host storage belongs to application functions. Errors are sanitized and no proofs, assertions, secret A or request bodies are logged. |
@@ -26,8 +26,9 @@ The reusable feature's three workers live under `email-verification` →
 `verification.runtime`. The application's four functions live under `testhost.app`.
 See the [responsibility and permission table](reusable-feature.md#ownership-and-permissions).
 
-The test host fixes its host ID and audience from the project and stack. It permits
-only its configured test recipient. Grant `lambda:InvokeFunction` only to test
+The test host fixes its host ID and audience from the project and stack. Each start request
+accepts a single plain email address. Retries must keep the original address.
+Use a new operation for a different inbox. Grant `lambda:InvokeFunction` only to test
 operators. Mobile operations are scoped to the authenticated Cognito user.
 The supplied client never returns an assertion or uses verification to log in.
 Host acceptance is the final tested result; `WorkPending` remains the library's
@@ -51,9 +52,9 @@ From the repository root:
 ```sh
 export AWS_PROFILE=my-test-profile
 export AWS_REGION=us-east-1
-bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com tester@example.com preview
+bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com preview
 # Review the preview, then create the same isolated stack:
-bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com tester@example.com up
+bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com up
 ```
 
 The helper builds a Linux ARM64 bootstrap ZIP, selects/creates a `test-*` stack,
@@ -63,9 +64,9 @@ prefix when called directly. The domain is ownership metadata, not a hosted URL.
 Use a dedicated sender address not already managed by another stack.
 
 SES sends a sender-verification message when the identity is created. Complete
-that verification before testing. In an SES sandbox account the recipient must
-also be verified in the selected region; use the same verified mailbox or an
-already verified test recipient. This code does not request production SES access.
+that verification before testing. In the SES sandbox, use a verified address or an address
+under a verified domain in the sending region. To test arbitrary aliases,
+verify a domain with a catch-all mailbox you control. This code does not request production SES access.
 
 The helper seeds `policyJSON` only if absent. To customize timings, edit that
 stack property. The actual effective policy is validated inside the Pulumi entry
@@ -133,8 +134,7 @@ The test host exports per-environment connection details through Pulumi. To
 configure the demo manually, use `testHostMobileURL` and the Cognito outputs
 `testHostMobileUserPoolID`, `testHostMobileClientID`, and `testHostMobileIssuer`.
 Invite testers in the selected environment's Cognito pool. The demo uses a
-Cognito **access token** in the authorization header. An invitation and SES
-sender and test-recipient verification are required for an end-to-end email demo.
+Cognito **access token** in the authorization header. Testers enter the recipient address in the demo. Use a mailbox you can access to read the code.
 
 For environment selection in the demo, deploy the
 [shared discovery directory](test-host-discovery.md). Manual configuration
@@ -238,7 +238,7 @@ sequenceDiagram
 ## Evidence
 
 Root tests exercise start/retry, changed bindings, missing records, proof A,
-recipient restrictions, email, signing and acceptance across host recreation.
+per-request recipient binding, email, signing and acceptance across host recreation.
 AWS adapter tests use SDK fakes. Native Pulumi mocks check separate tables, native
 key bindings, secret marking, scoped IAM, scheduled work, per-environment DNS,
 and JWT authorization on the mobile routes. `scripts/testhost-import-test.sh` compiles an external module and verifies

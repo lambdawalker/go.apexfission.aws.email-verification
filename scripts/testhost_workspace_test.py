@@ -27,7 +27,7 @@ class WorkspaceTest(unittest.TestCase):
         spec = json.loads((self.root / "deploy.json").read_text())
         inputs = {field["Name"]: field for field in spec["Inputs"]}
         self.assertNotIn("Domain", inputs)
-        self.assertNotIn("Compose", inputs["Recipient"])
+        self.assertNotIn("Recipient", inputs)
         sender = inputs["Sender"]["Compose"]
         self.assertEqual(sender["DefaultInput"], "verify")
         self.assertTrue(sender["UseLegacyValueAsInput"])
@@ -59,4 +59,4 @@ class WorkspaceTest(unittest.TestCase):
         self.assertNotIn("DeploymentRegistry", spec)
         self.assertNotIn("StandardIndex", spec)
         self.assertEqual(spec["DiscoveryStack"]["PulumiDir"], "infrastructure/cmd/discovery")
-        self.assertEqual([item["Name"] for item in spec["Inputs"]], ["Domain", "Sender", "Recipient", "DNSProvider"])
+        self.assertEqual([item["Name"] for item in spec["Inputs"]], ["Domain", "Sender", "DNSProvider"])

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/mail"
 	"time"
 
 	v "github.com/lambdawalker/go.apexfission.aws.email-verification"
@@ -33,14 +34,14 @@ type TransactionReader interface {
 }
 
 type App struct {
-	Reader            TransactionReader
-	Host              *v.Host
-	Service           *v.Service
-	Store             storage.Store
-	Protector         v.Protector
-	Policy            config.Config
-	HostID, Recipient string
-	Now               func() time.Time
+	Reader    TransactionReader
+	Host      *v.Host
+	Service   *v.Service
+	Store     storage.Store
+	Protector v.Protector
+	Policy    config.Config
+	HostID    string
+	Now       func() time.Time
 }
 
 func validID(s string) bool {
@@ -111,7 +112,8 @@ func (a *App) request(ctx context.Context, op string) (v.Request, error) {
 	return r, e
 }
 func (a *App) start(ctx context.Context, in Input) (Output, error) {
-	if in.Email != a.Recipient || !validID(in.Challenge) || in.AuthorizedAt.IsZero() {
+	address, err := mail.ParseAddress(in.Email)
+	if err != nil || address.Address != in.Email || len(in.Email) > 320 || !validID(in.Challenge) || in.AuthorizedAt.IsZero() {
 		return Output{}, v.ErrInvalid
 	}
 	req, e := a.request(ctx, in.Operation)

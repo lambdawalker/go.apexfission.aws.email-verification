@@ -18,7 +18,7 @@ func main() {
 		}
 		return teststack.Deploy(ctx, teststack.Settings{
 			Project: c.Get("deploymentProject"), Environment: c.Get("deploymentEnvironment"),
-			Domain: c.Get("domain"), Sender: c.Require("sender"), Recipient: c.Require("recipient"),
+			Domain: c.Get("domain"), Sender: c.Require("sender"),
 			Archive: c.Require("archive"), Policy: policy,
 			Mobile: mobileSettings(c.Get),
 		})
