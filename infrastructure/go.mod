@@ -3,7 +3,7 @@ module github.com/lambdawalker/go.apexfission.aws.email-verification/infrastruct
 go 1.27.3
 
 require (
-	github.com/lambdawalker/go.apexfission.aws.email-verification v0.0.0-20261130012647-3ad05b818f65
+	github.com/lambdawalker/go.apexfission.aws.email-verification v0.0.0-20261217052247-4b0d5ef04e6d
 	github.com/lambdawalker/go.infra.composer v0.0.0-20261214212145-21ed6b45dd69
 	github.com/lambdawalker/go.infra.composer/adapters/awsdiscovery v0.0.0-20261214212145-21ed6b45dd69
 	github.com/lambdawalker/go.infra.composer/adapters/pulumi v0.0.0-20261214212145-21ed6b45dd69

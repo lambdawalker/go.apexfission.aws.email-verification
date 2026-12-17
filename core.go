@@ -93,9 +93,10 @@ type Permit struct {
 	used    atomic.Bool
 }
 type Host struct {
-	store storage.Store
-	cfg   config.Config
-	now   func() time.Time
+	onVerified VerifiedHandler
+	store      storage.Store
+	cfg        config.Config
+	now        func() time.Time
 }
 
 func NewHost(s storage.Store, c config.Config, now func() time.Time) (*Host, error) {
@@ -105,7 +106,7 @@ func NewHost(s storage.Store, c config.Config, now func() time.Time) (*Host, err
 	if s == nil || now == nil {
 		return nil, ErrInvalid
 	}
-	return &Host{s, c, now}, nil
+	return &Host{store: s, cfg: c, now: now}, nil
 }
 
 // Prepare must be invoked only after host eligibility and caller authorization.

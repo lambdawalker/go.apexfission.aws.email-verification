@@ -236,8 +236,8 @@ that environment. The project-wide **Remove All Environments and Index**
 command is in the main menu.
 
 In the artifact tree and details, `email-verification` identifies the
-verifier backend and runtime, including its three workers. `host-app` identifies
-the demo's infrastructure, including its API, Lambda, and deployment state bucket.
+verifier backend, runtime, API and acceptance resources. `host-app` identifies
+the demo's infrastructure, including its shared gateway, Cognito pool and deployment state bucket.
 Click an owner badge to filter both the artifact tree and proposed changes.
 The owner filters show artifact totals and the number of proposed operations.
 
@@ -444,15 +444,15 @@ scheduling, pinned-key trust and safe cleanup still apply.
 See [AWS request and worker diagrams](../aws/topology.md#aws-test-host).
 
 The verification runtime group owns its secrets, sender and dedicated email,
-signing and cleanup Lambdas. The host retains dedicated start, confirm, status and
-acceptance Lambdas and the mobile API resources. Each function has its own role
+signing and cleanup Lambdas. The API group owns Start, Confirm, Status and their routes.
+The Acceptance group owns the fourth scheduled task. Each function has its own role
 and log group; each background task has its own schedule. One shared ZIP uses a
 fixed deployment mode per function.
 
 Outputs use `testHost{Start,Confirm,Status,Email,Signing,Cleanup,Acceptance}` plus
 `Function`, `FunctionArn` and `Logs`. See the [migration notes](../aws/reusable-feature.md#existing-demo-migration).
 
-The artifact tree and topology now put `verification.backend` and
-`verification.runtime` beneath the common `email-verification` module ancestor.
+The artifact tree and topology now put `verification.backend`, `verification.api`,
+`verification.acceptance` and `verification.runtime` beneath the common `email-verification` module ancestor.
 The `testhost.app` group and deployment-state bucket remain outside it. Run a new
 preview to regenerate reports with this hierarchy.

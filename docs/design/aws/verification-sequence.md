@@ -104,6 +104,8 @@ sequenceDiagram
 
 ## Lambda functions by phase
 
+The demo preserves historical `testhost` names for migrated resources under
+`verification.api` and `verification.acceptance`. New consumers choose their own prefix.
 Match the phase headings above to these Pulumi logical names in the
 [deployment topology](../deployment/deployment-wizard.md#api-and-worker-resources).
 Each Lambda has a dedicated IAM role and CloudWatch log group. For the exact

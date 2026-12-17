@@ -42,7 +42,20 @@
   "ArtifactFeaturePrefixes": {
     "verification.": "email-verification",
     "email-verification": "email-verification",
-    "verification-": "email-verification"
+    "verification-": "email-verification",
+    "testhost.app-start-": "email-verification",
+    "testhost.app-confirm-": "email-verification",
+    "testhost.app-status-": "email-verification",
+    "testhost.app-acceptance": "email-verification",
+    "testhost.app-demo-invoke-": "email-verification",
+    "testhost.app-demo-confirm": "email-verification",
+    "testhost.app-demo-status": "email-verification",
+    "testhost.app-demo-start": "email-verification",
+    "testhost-app-start-": "email-verification",
+    "testhost-app-confirm-": "email-verification",
+    "testhost-app-status-": "email-verification",
+    "testhost-app-acceptance-": "email-verification",
+    "testhost-app-demo-": "email-verification"
   },
   "LegacyComponentNames": {
     "apexfission:email-verification:StorageAndSigner": "verification.backend",
@@ -94,10 +107,12 @@
     "testhost.app-demo-auth": "jwt"
   },
   "ArtifactDescriptions": {
+    "verification.api": "Groups Start, Confirm and Status with their JWT routes, Lambda integrations, permissions and logs.",
+    "verification.acceptance": "Validates signed results against the host operation and records acceptance before acknowledging delivery.",
     "verification.backend": "Groups the verifier transaction table and the asymmetric signing key. The runtime uses them to track the verification lifecycle and produce signed results that a host can verify.",
     "verification.backend-transactions": "Stores pending and completed verification transactions, proof attempt counts, worker retries, and scan checkpoints. The table uses on-demand capacity, encryption at rest, and point-in-time recovery. Cleanup keeps transaction records for replay protection.",
     "verification.backend-signing": "Holds the P-256 private key used for ES256 signatures on confirmed verification results. The signing Lambda requests signatures from KMS. The host acceptance Lambda reads the public key and checks that the key is enabled.",
-    "testhost.app": "Groups the demo's host records, mobile API, and Start, Confirm, Status, and Acceptance Lambdas. The app owns request authorization and decides when to accept a signed result from the reusable verification feature.",
+    "testhost.app": "Groups the application records, shared HTTP API, Cognito, DNS and certificates. The application supplies access policy and chooses what to do after verification.",
     "testhost.app-records": "Stores demo request bindings and the host's acceptance state in a separate DynamoDB table. Start writes the operation, Confirm and Status read it, and Acceptance records the verified result. The table has encryption at rest and point-in-time recovery.",
     "verification.runtime-hmac": "Generates the 32-byte key used to compute keyed hashes of email proofs. Start records the hashes in the verifier table and Confirm checks them when a user submits a code.",
     "verification.runtime-encryption": "Generates a separate 32-byte key for encrypting queued email payloads. Start seals the proof while it waits in DynamoDB and the email worker opens it just before sending.",
@@ -128,7 +143,7 @@
     "testhost.app-demo-mapping": "Connects the custom hostname to the demo HTTP API's default stage. This lets Android clients call the verification endpoints directly under that hostname.",
     "testhost.app-demo-hostname": "Publishes the DNS CNAME that resolves the mobile hostname to the regional API Gateway custom domain. Requests then use the ACM certificate and API mapping associated with that hostname.",
     "verification.runtime": "Groups the proof secrets, SES sender identity, and scheduled email, signing, and cleanup Lambdas. Each worker has its own role, log group, and EventBridge rule. The host integrates these workers with its own API and records.",
-    "email-verification": "Groups the reusable verification backend and runtime. Together they store transaction state, protect proof material, send verification emails, sign confirmed results, and remove spent proofs. The demo supplies its own API and acceptance.",
+    "email-verification": "Groups verification storage, runtime, API and acceptance. Each function has a dedicated role and log group.",
     "testhost-app-start-lambda": "Validates the requested email address and authorization window, then records the host operation and starts a verifier transaction with an encrypted email payload. The scheduled Email Lambda handles delivery.",
     "testhost.app-start-role": "The identity assumed by the Start Lambda. Its policies separate verifier access from the host records and CloudWatch access needed for preparing a new verification.",
     "testhost.app-start-logs": "Retains CloudWatch logs for the Start Lambda for seven days. Use this group to investigate problems with opening verification requests.",

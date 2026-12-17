@@ -1,4 +1,4 @@
-package testhost
+package verificationapi
 
 import (
 	"context"
@@ -12,19 +12,24 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 )
 
-var mobileActions = map[string]string{
-	"POST /v1/verification/start":   "start",
-	"POST /v1/verification/confirm": "confirm",
-	"POST /v1/verification/status":  "status",
-}
-
-func Mobile(ctx context.Context, event events.APIGatewayV2HTTPRequest, handle func(context.Context, Input) (Output, error)) events.APIGatewayV2HTTPResponse {
+func mobile(ctx context.Context, event events.APIGatewayV2HTTPRequest, prefix string, resolve func(map[string]string) string, handle func(context.Context, Input) (Output, error)) events.APIGatewayV2HTTPResponse {
 	auth := event.RequestContext.Authorizer
-	if auth == nil || auth.JWT == nil || auth.JWT.Claims["token_use"] != "access" || auth.JWT.Claims["sub"] == "" {
+	if auth == nil || auth.JWT == nil {
 		return mobileResponse(401, Output{Code: "unauthorized"})
 	}
-	action, ok := mobileActions[event.RouteKey]
-	if !ok {
+	claims := auth.JWT.Claims
+	subject := ""
+	if resolve != nil {
+		subject = resolve(claims)
+	} else if claims["token_use"] == "access" {
+		subject = claims["sub"]
+	}
+	if subject == "" || strings.ContainsRune(subject, 0) {
+		return mobileResponse(401, Output{Code: "unauthorized"})
+	}
+	ctx = context.WithValue(ctx, subjectKey{}, subject)
+	action, ok := strings.CutPrefix(event.RouteKey, "POST "+prefix+"/")
+	if !ok || (action != "start" && action != "confirm" && action != "status") {
 		return mobileResponse(404, Output{Code: "not_found"})
 	}
 	media, _, _ := mime.ParseMediaType(event.Headers["content-type"])
@@ -39,7 +44,7 @@ func Mobile(ctx context.Context, event events.APIGatewayV2HTTPRequest, handle fu
 	}
 	operation := input.Operation
 	// Keep mobile operations scoped to their signed-in user and separate from IAM invocations.
-	hash := sha256.Sum256([]byte("mobile-v1\x00" + auth.JWT.Claims["sub"] + "\x00" + operation))
+	hash := sha256.Sum256([]byte("mobile-v1\x00" + subject + "\x00" + operation))
 	input.Operation = base64.RawURLEncoding.EncodeToString(hash[:])
 	input.Action = action
 	out, err := handle(ctx, input)
@@ -52,6 +57,8 @@ func Mobile(ctx context.Context, event events.APIGatewayV2HTTPRequest, handle fu
 	switch out.Code {
 	case "":
 		return mobileResponse(200, out)
+	case "unauthorized":
+		return mobileResponse(403, out)
 	case "invalid":
 		return mobileResponse(400, out)
 	case "expired":

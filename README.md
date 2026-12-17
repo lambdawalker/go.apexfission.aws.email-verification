@@ -62,8 +62,9 @@ rejected. Environment overrides must be materialized into that effective JSON
 before this gate. This wrapper itself creates no AWS resources. The optional Composer/Pulumi module
 provides verifier storage and signing resources, plus an optional reusable AWS
 runtime for secrets and separate email delivery, signing and cleanup Lambdas.
-The demo additionally deploys separate start, confirm, status and host acceptance
-Lambdas, each with its own permissions.
+The [complete API](docs/design/aws/complete-api.md) adds Start, Confirm, Status
+and Acceptance, including authenticated routes on an existing HTTP API.
+The demo consumes this public API with its own application policy.
 
 The pipeline runs tests, race detection, vet and default configuration validation.
 Host deployments must use the gate and the same constructor/startup validation.

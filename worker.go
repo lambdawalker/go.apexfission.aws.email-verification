@@ -66,5 +66,41 @@ func (s *Service) Deliver(ctx context.Context, host, op, issuer string, h *Host,
 	if e = h.Accept(bounded, host, op, t.ID, t.Assertion, issuer, trust); e != nil {
 		return e
 	}
+	if h.onVerified != nil {
+		if e = h.completeWork(bounded, host, op, t.AssertionID); e != nil {
+			return e
+		}
+	}
 	return s.Acknowledge(ctx, host, op, t.AssertionID)
+}
+
+// VerifiedResult contains only the durable host binding. AssertionID is the
+// idempotency key for external work across concurrent attempts and crashes.
+type VerifiedResult struct{ Host, Operation, Email, TransactionID, AssertionID string }
+type VerifiedHandler func(context.Context, VerifiedResult) error
+
+// WithVerifiedHandler returns a copy that runs the handler after acceptance
+// and before acknowledgment. A nil handler leaves WorkPending for the host.
+func (h Host) WithVerifiedHandler(fn VerifiedHandler) *Host {
+	h.onVerified = fn
+	return &h
+}
+
+func (h *Host) completeWork(ctx context.Context, host, op, id string) error {
+	k := key(host, op)
+	o, version, err := read[Operation](ctx, h.store, k)
+	if err != nil {
+		return err
+	}
+	if id == "" || o.Accepted != id {
+		return ErrState
+	}
+	if !o.WorkPending {
+		return nil
+	}
+	if err = h.onVerified(ctx, VerifiedResult{Host: host, Operation: op, Email: o.Request.Email, TransactionID: o.TransactionID, AssertionID: id}); err != nil {
+		return err
+	}
+	o.WorkPending = false
+	return write(ctx, h.store, k, version, o)
 }

@@ -31,7 +31,7 @@ Route 53 or Cloudflare resolves the environment hostname. ACM supplies its
 regional certificate. The optional primary hostname maps to the same API stage.
 Start stores the encrypted mail job in the transactions table. Status reads both tables.
 Each route under `/v1/verification/` has its own Lambda integration and invoke
-permission. The [mobile adapter](../../../internal/testhost/mobile.go) scopes the
+permission. The [mobile adapter](../../../verificationapi/mobile.go) scopes the
 operation to the Cognito subject. The [operator client](test-host.md#run-an-email-verification)
 uses IAM to invoke functions directly in a separate operation namespace.
 
@@ -65,7 +65,9 @@ A worker that ran too early can pick up the record on a later tick.
 | Pulumi group | Resources to inspect in the topology |
 | --- | --- |
 | `shared-index` (separate stack) | Composer's API Gateway, directory table and list, begin-change, publish and retire Lambdas. Only discovery is on the client path. |
-| `testhost.app` | Mobile API, Cognito, DNS and TLS, `testhost.app-records`, Start, Confirm, Status and Acceptance. |
+| `testhost.app` | Shared HTTP API, JWT authorizer, stage, Cognito, DNS, TLS and `testhost.app-records`. |
+| `email-verification` → `verification.api` | Start, Confirm, Status, their routes, integrations and invocation grants. |
+| `email-verification` → `verification.acceptance` | Scheduled Acceptance Lambda and associated resources. |
 | `email-verification` → `verification.backend` | `verification.backend-transactions` and the asymmetric `verification.backend-signing` key. |
 | `email-verification` → `verification.runtime` | Email, Signing, Cleanup, the SES identity and a Secrets Manager secret containing separate HMAC and AES keys. Only Start, Confirm and Email can read that secret among the seven functions. |
 
@@ -74,4 +76,4 @@ CloudWatch log groups. API logs have seven-day retention and scheduled task
 logs have fourteen days. The S3 state backend belongs to deployment tooling.
 See [permissions by function](reusable-feature.md#ownership-and-permissions),
 [stack composition](../../../infrastructure/internal/teststack/stack.go),
-[runtime policies](../../../infrastructure/runtime.go) and [schedules](../../../infrastructure/tasks.go).
+[complete API](../../../infrastructure/complete.go), [runtime policies](../../../infrastructure/runtime.go) and [schedules](../../../infrastructure/tasks.go).

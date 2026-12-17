@@ -10,6 +10,17 @@ See the [AWS diagrams](topology.md#aws-test-host) for the demo wiring.
 The table describes the full composition. Storage-only consumers provision
 just the verifier table and signing key.
 
+## Choose an integration
+
+| Level | Entry point | Application supplies |
+| --- | --- | --- |
+| Embedded | Go library | Storage adapters, transport and scheduling |
+| Managed runtime | `infrastructure.NewRuntime` | API and acceptance handlers |
+| Complete API | `infrastructure.NewCompleteAPI` | Application policy, Lambda archive, optional gateway and host table |
+
+For a new AWS app, start with the [complete API guide](complete-api.md).
+The lower-level constructors below remain available for custom transports.
+
 ## Ownership and permissions
 
 | Lambda | Owner | Responsibility | Data and service access, besides its logs |
@@ -17,27 +28,25 @@ just the verifier table and signing key.
 | Email | Feature | Deliver queued verification mail | Verifier Get/Put/Scan, proof secret, sender-scoped SES |
 | Signing | Feature | Sign confirmed verification evidence | Verifier Get/Put/Scan, KMS Sign |
 | Cleanup | Feature | Remove expired or consumed email proofs | Verifier Get/Put/Scan |
-| Acceptance | Application | Verify and durably accept signed evidence, then acknowledge it | Verifier Get/Put/Scan, trusted KMS public key, application-specific host storage |
-| Start | Application | Authorize, create and bind a verification transaction | Verifier and host Get/Put, proof secret |
-| Confirm | Application | Validate the proof for an existing operation | Verifier Get/Put, host Get, proof secret |
-| Status | Application | Return safe verification progress | Verifier and host Get only |
+| Acceptance | Feature | Verify and durably accept signed evidence, then acknowledge it | Verifier Get/Put/Scan, trusted KMS public key, application-specific host storage |
+| Start | Feature | Authorize, create and bind a verification transaction | Verifier and host Get/Put, proof secret |
+| Confirm | Feature | Validate the proof for an existing operation | Verifier Get/Put, host Get, proof secret |
+| Status | Feature | Return safe verification progress | Verifier and host Get only |
 
-Start/confirm/status belong to the host because authentication, authorization,
-request ownership and response DTOs are application decisions. Acceptance belongs
-to the host because its storage and trust policy are application decisions.
-Shared acceptance and worker mechanics remain public library code. Consumers
-supply their business adapter; they do not recreate its scheduling/IAM boilerplate.
+In the complete API all seven functions are feature resources. The host
+chooses caller authorization and any business action after acceptance.
 
 ## Feature hierarchy
 
-`NewFeatureGroup` creates the logical `email-verification` ancestor containing
-`verification.backend` (verifier table and signing key) and `verification.runtime`
-(secrets, sender, email/signing/cleanup functions and their resources).
-`testhost.app` contains start/confirm/status/acceptance, host records and mobile
-access resources. The deployment-state bucket remains a separate root.
+Under `email-verification`, the demo registers `verification.backend` for
+storage and signing, `verification.runtime` for the three core workers,
+`verification.api` for Start, Confirm and Status, and `verification.acceptance`
+for the scheduled acceptance worker. The sibling `testhost.app` retains host
+records, Cognito, the shared HTTP API, authorizer, stage, certificates and DNS.
+The deployment-state bucket remains a separate root.
 
 Pass `group.ChildOptions()` to `infrastructure.Deploy` and
-`group.ChildOptions(otherOptions...)` to `NewRuntime`. Native parent relationships
+`group.ChildOptions(otherOptions...)` to `NewCompleteAPI` or `NewRuntime`. Native parent relationships
 carry through the preview tree, topology and report. A group is a Pulumi component,
 not another AWS service. Previously saved reports remain historical snapshots.
 
@@ -141,6 +150,15 @@ The external-module test executes start → email → confirm → sign → accep
 public packages and verifies that demo internal imports remain forbidden.
 
 ## Existing demo migration
+
+For the seven-function demo, the complete API preserves the existing logical
+names, invocation grants, exported outputs and request keys. The 24 API resources
+and nine Acceptance resources carry aliases for their former `testhost.app`
+parent. Existing stacks keep their host table under that parent. Review a fresh
+preview before applying. Investigate unexpected replacements, particularly
+storage, secret and KMS changes. The aliases have been tested with Pulumi mocks.
+
+### Earlier combined API and worker stacks
 
 Start adopts the old API function, role, logs and policies through aliases. Email
 adopts the old combined worker function, role, logs and schedule. Confirm, status,

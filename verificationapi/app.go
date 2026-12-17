@@ -1,5 +1,5 @@
-// Package testhost contains the isolated email verification demo application.
-package testhost
+// Package verificationapi implements the optional host-authorized verification API.
+package verificationapi
 
 import (
 	"context"
@@ -29,12 +29,12 @@ type Output struct {
 	Accepted  bool   `json:"accepted"`
 	Code      string `json:"error,omitempty"`
 }
-type TransactionReader interface {
+type transactionReader interface {
 	Lookup(context.Context, v.Request) (v.Transaction, error)
 }
 
-type App struct {
-	Reader    TransactionReader
+type application struct {
+	Reader    transactionReader
 	Host      *v.Host
 	Service   *v.Service
 	Store     storage.Store
@@ -69,7 +69,7 @@ func errorCode(e error) string {
 
 // Handle processes an operator request or a request from the authenticated mobile adapter. It never
 // returns transaction internals, email proofs, assertions, or provider errors.
-func (a *App) Handle(ctx context.Context, in Input) (Output, error) {
+func (a *application) Handle(ctx context.Context, in Input) (Output, error) {
 	if !validID(in.Operation) {
 		return Output{Code: "invalid"}, nil
 	}
@@ -99,7 +99,9 @@ func (a *App) Handle(ctx context.Context, in Input) (Output, error) {
 	out.Code = errorCode(err)
 	return out, nil
 }
-func (a *App) request(ctx context.Context, op string) (v.Request, error) {
+
+// Preserve the deployed record prefixes so pending operations survive upgrades.
+func (a *application) request(ctx context.Context, op string) (v.Request, error) {
 	var r v.Request
 	row, e := a.Store.Load(ctx, "test-request:"+op)
 	if e != nil {
@@ -111,7 +113,7 @@ func (a *App) request(ctx context.Context, op string) (v.Request, error) {
 	}
 	return r, e
 }
-func (a *App) start(ctx context.Context, in Input) (Output, error) {
+func (a *application) start(ctx context.Context, in Input) (Output, error) {
 	address, err := mail.ParseAddress(in.Email)
 	if err != nil || address.Address != in.Email || len(in.Email) > 320 || !validID(in.Challenge) || in.AuthorizedAt.IsZero() {
 		return Output{}, v.ErrInvalid
@@ -179,7 +181,7 @@ func (a *App) start(ctx context.Context, in Input) (Output, error) {
 	}
 	return Output{Operation: in.Operation, State: tx.State}, nil
 }
-func (a *App) status(ctx context.Context, op string) (Output, error) {
+func (a *application) status(ctx context.Context, op string) (Output, error) {
 	req, e := a.request(ctx, op)
 	if e != nil {
 		return Output{}, e
@@ -214,7 +216,7 @@ func (a *App) status(ctx context.Context, op string) (Output, error) {
 	return Output{Operation: op, State: state, Accepted: progress.Accepted}, nil
 }
 
-func (a *App) lookup(ctx context.Context, request v.Request) (v.Transaction, error) {
+func (a *application) lookup(ctx context.Context, request v.Request) (v.Transaction, error) {
 	if a.Reader != nil {
 		return a.Reader.Lookup(ctx, request)
 	}

@@ -19,7 +19,7 @@ environment, open the [AWS topology](aws/topology.md) or the
 
 - **Deploy the demo** — [Wizard setup](deployment/deployment-wizard.md) · [Environment discovery](deployment/test-host-discovery.md)
 - **Run a test** — [Android requests and operator client](aws/test-host.md) · [Lambda names by phase](aws/verification-sequence.md#lambda-functions-by-phase)
-- **Embed the feature** — [Composer integration](aws/composer-integration.md) · [Worker responsibilities and permissions](aws/reusable-feature.md)
+- **Embed the feature** — [Complete API](aws/complete-api.md) · [Composer integration](aws/composer-integration.md) · [Worker responsibilities and permissions](aws/reusable-feature.md)
 
 ## Security and key management
 

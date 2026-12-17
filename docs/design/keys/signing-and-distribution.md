@@ -122,7 +122,7 @@ flowchart TD
 
 ## Host validation and storage boundary
 
-The [demo acceptance adapter](../../../internal/testhost/aws.go) loads the configured
+The [demo acceptance adapter](../../../verificationapi/aws.go) loads the configured
 KMS key directly. The diagram below describes the **planned production trust
 distribution** for hosts that need published key history. The demo provisions
 neither a key archive nor a JWKS endpoint.
