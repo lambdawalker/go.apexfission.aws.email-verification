@@ -1,6 +1,6 @@
 # Test-host deployment wizard
 
-The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/3933abb034d0ecbfcaa6e3c467badd8292bb3d28/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
+The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/c57d97d680705dbc29891424e06c6d8ee059a6ff/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
 
@@ -14,7 +14,9 @@ or `deploy.bat --server`. For a local build without AWS, run `./deploy.sh --acti
    settings and vault under `~/.infra-composer/`.
 2. Choose Route 53 or Cloudflare and enter a base domain you control. Supply a
    zone ID for an ambiguous zone. Cloudflare needs a token with zone read
-   and DNS edit permissions.
+   and DNS edit permissions. Open **Settings → Domain → Edit domain settings**
+   on the index or an environment to revise these settings. The test host
+   requires the domain to derive its sender address and API hostnames.
 3. Open **Shared index**, select the AWS account, region and index state
    backend, then preview and deploy Composer's standard index. Confirm that the artifact tree shows one `shared-index` group and
    the directory responds at `https://index-<slug>.<domain>/v1/environments`.
