@@ -1,5 +1,7 @@
 # Isolated test host
 
+[Design index](../README.md)
+
 The repository now contains an executable host for testing the same public Go
 library and Composer feature in a dedicated AWS stack. It is an operator tool,
 not a public signup application. Other applications import the public library;
@@ -7,7 +9,7 @@ Go prevents unrelated modules from importing `internal/testhost` or
 `infrastructure/internal/teststack`. The `cmd/testhost` packages are executables.
 The source remains visible in the repository.
 
-[AWS request and worker diagrams](architecture.md#aws-test-host) · [Deployment wizard](deployment-wizard.md)
+[AWS request and worker diagrams](topology.md#aws-test-host) · [Deployment wizard](../deployment/deployment-wizard.md)
 
 ## Stack boundary
 
@@ -39,7 +41,7 @@ business-work marker, and this host creates no account.
 
 ## Build and deploy
 
-Prefer the root `deploy.sh` / `deploy.bat` [guided wizard](deployment-wizard.md).
+Prefer the root `deploy.sh` / `deploy.bat` [guided wizard](../deployment/deployment-wizard.md).
 The explicit commands below remain the low-level helper for an already selected
 Pulumi backend; do not switch backends when moving an existing stack to the wizard.
 
@@ -92,7 +94,7 @@ AWS credentials and region come from the normal AWS CLI profile/environment.
 
 ## Connect an Android demo
 
-For [named deployments](deployment-wizard.md#named-deployments), read
+For [named deployments](../deployment/deployment-wizard.md#named-deployments), read
 `testHostMobileURL` or use the shared directory. The API origin is
 `https://<environment>.<domain>`. The optional primary environment also exports
 `testHostMobilePrimaryURL` for `https://<domain>`. Both URLs share the same
@@ -138,7 +140,7 @@ Invite testers in the selected environment's Cognito pool. The demo uses a
 Cognito **access token** in the authorization header. Testers enter the recipient address in the demo. Use a mailbox you can access to read the code.
 
 For environment selection in the demo, deploy the
-[shared discovery directory](test-host-discovery.md). Manual configuration
+[shared discovery directory](../deployment/test-host-discovery.md). Manual configuration
 continues to use the same Pulumi outputs.
 
 Send JSON with `Content-Type: application/json` and
@@ -231,7 +233,7 @@ sequenceDiagram
   purged by the worker; operational tombstone cleanup and uncertain-outcome
   investigation are still separate production work. Host acceptance remains stored.
 - The tables, signing key and proof secret are protected during deployment.
-  [Remove this environment](test-host-discovery.md#publish-test-hosts) clears
+  [Remove this environment](../deployment/test-host-discovery.md#publish-test-hosts) clears
   that protection after the typed confirmation and destroys the managed
   resources. AWS schedules Secrets Manager and KMS deletion according to their
   configured recovery and deletion windows.

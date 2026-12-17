@@ -1,8 +1,8 @@
 # Client status authorization
 
-[Design overview](../verification-only-plan.md) · [Result delivery](result-delivery.md)
+[Design index](../README.md) · [Result delivery](result-delivery.md)
 
-[Host.IssueStatus and Host.Status](../../status.go) implement the optional
+[Host.IssueStatus and Host.Status](../../../status.go) implement the optional
 pre-account credential. The demo uses `ProgressForHost` instead. Mobile requests
 require a Cognito access token and scope the operation to its subject. Operators
 invoke Status through IAM. Neither path issues this extra token.

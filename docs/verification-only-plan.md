@@ -1,6 +1,6 @@
 # Verification-only email module
 
-Start with the [architecture and AWS diagrams](design/architecture.md#aws-test-host)
+Start with the [architecture and AWS diagrams](design/aws/topology.md#aws-test-host)
 or the [implementation status](implementation-status.md). The verifier signs
 evidence of access to a mailbox for a specific request. The host owns accounts,
 eligibility and sessions. The demo uses Cognito to authenticate testers and
@@ -14,37 +14,17 @@ endpoint is required for these calls. Separate-service deployment is deferred to
 [its own design document](design/separate-deployment.md).
 
 Default storage is DynamoDB on-demand with separate verifier and host tables.
-See [storage ownership](design/storage-ownership.md) for record responsibilities,
+See [storage ownership](design/flow/storage-ownership.md) for record responsibilities,
 result cleanup boundaries and adapter flexibility.
 
 ## Design documents
 
-| Document | Contents |
-| --- | --- |
-| [Architecture and verification flow](design/architecture.md) | Core design |
-| [Storage ownership and default database](design/storage-ownership.md) | Separate DynamoDB tables and retention responsibilities |
-| [Retry, retention and timing validation](design/retry-retention-validation.md) | Five attempts, safe cleanup and required deployment checks |
-| [Verification initiation](design/initiation.md) | Authorized start, idempotency and delivery diagrams |
-| [Confirmation and recoverable issuance](design/confirmation.md) | Atomic proof consumption and signing recovery |
-| [Result delivery and acknowledgment](design/result-delivery.md) | Trusted handoff, duplicate delivery and client completion |
-| [Client status authorization](design/client-status.md) | Read-only token, lifetime and recovery |
-| [Assertions and acceptance timing](design/assertions.md) | Core design |
-| [Signing and key distribution](design/keys/signing-and-distribution.md) | Key management |
-| [Cache policy and operational alerts](design/operations/cache-and-alerts.md) | Host operations |
-| [Rotation and publication](design/keys/rotation.md) | Key management |
-| [Public-key archive and signed records](design/keys/archive.md) | Key management |
-| [Key lifecycle, revocation and retention](design/keys/lifecycle-and-revocation.md) | Key management |
-| [Implementation decisions](design/implementation.md) | Core design |
-| [Security and acceptance scenarios](design/security.md) | Core design |
+The [design index](design/README.md) groups the verification flow, AWS resources,
+security model and implementation decisions.
 
 ## Deployment guides
 
-- [Composer integration](design/composer-integration.md) and [reusable workers](design/reusable-feature.md)
-- [Deployment wizard](design/deployment-wizard.md) and [environment discovery](design/test-host-discovery.md)
-- [Test host and operator client](design/test-host.md)
-
-The archive, key publication, rotation and operational alert documents describe
-production plans. The demo loads one pinned KMS public key per delivery attempt.
+Start with the [wizard](design/deployment/deployment-wizard.md) or [operator client](design/aws/test-host.md).
 
 ## Separate drafts and references
 
@@ -67,35 +47,35 @@ preserve existing deep links.
 
 ### Signed result and request binding
 
-[Read this section](design/architecture.md#signed-result-and-request-binding).
+[Read this section](design/flow/acceptance.md#signed-result-and-request-binding).
 
 ### Replay prevention and crash recovery
 
-[Read this section](design/architecture.md#replay-prevention-and-crash-recovery).
+[Read this section](design/flow/acceptance.md#replay-prevention-and-crash-recovery).
 
 ### Assertion schema, signing, and trusted keys
 
-[Read this section](design/assertions.md#assertion-schema-signing-and-trusted-keys).
+[Read this section](design/flow/assertions.md#assertion-schema-signing-and-trusted-keys).
 
 ### Format and initial schema
 
-[Read this section](design/assertions.md#format-and-initial-schema).
+[Read this section](design/flow/assertions.md#format-and-initial-schema).
 
 ### Configurable timing and host acceptance
 
-[Read this section](design/assertions.md#configurable-timing-and-host-acceptance).
+[Read this section](design/flow/assertions.md#configurable-timing-and-host-acceptance).
 
 ### Examples with the default configuration
 
-[Read this section](design/assertions.md#examples-with-the-default-configuration).
+[Read this section](design/flow/assertions.md#examples-with-the-default-configuration).
 
 ### ID encoding and email comparison
 
-[Read this section](design/assertions.md#id-encoding-and-email-comparison).
+[Read this section](design/flow/assertions.md#id-encoding-and-email-comparison).
 
 ### Schema evolution
 
-[Read this section](design/assertions.md#schema-evolution).
+[Read this section](design/flow/assertions.md#schema-evolution).
 
 ### Selected signing algorithm: ES256
 
@@ -195,7 +175,7 @@ preserve existing deep links.
 
 ## Design diagram
 
-This is the target production design. See the [AWS test host](design/architecture.md#aws-test-host)
+This is the target production design. See the [AWS test host](design/aws/topology.md#aws-test-host)
 for current resources and request paths.
 
 ```mermaid

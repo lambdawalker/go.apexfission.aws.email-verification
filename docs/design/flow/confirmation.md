@@ -1,9 +1,9 @@
 # Confirmation and recoverable assertion issuance
 
-[Design overview](../verification-only-plan.md) · [Initiation](initiation.md)
+[Design index](../README.md) · [Initiation](initiation.md)
 
-[Service.Confirm](../../core.go) accepts A plus exactly one of B or C.
-The [demo API](test-host.md#connect-an-android-demo) takes `operation`, `secret`
+[Service.Confirm](../../../core.go) accepts A plus exactly one of B or C.
+The [demo API](../aws/test-host.md#connect-an-android-demo) takes `operation`, `secret`
 and `code`. Its host looks up the transaction ID. The diagram below shows
 the library boundary including the optional link path.
 

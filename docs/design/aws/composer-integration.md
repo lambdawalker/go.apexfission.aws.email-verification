@@ -1,5 +1,7 @@
 # Composer integration
 
+[Design index](../README.md)
+
 The runtime remains an imported Go library. The `feature` package uses
 `go.infra.composer` for deployment contracts; the separate `infrastructure` Go
 module uses Composer's Pulumi adapter and native AWS constructors. Importing the
@@ -23,7 +25,7 @@ the shared deployment wizard.
 | ES256 KMS key | Verification feature | P-256 asymmetric signing key. Outputs include its immutable ARN and key ID; rotation/publication remain separate implementation work. |
 | Host table | Parent application | Separate storage for dispatch, acceptance, status credentials, trust checkpoints and business work. This feature never creates or deletes the host's table. |
 | Optional runtime | Verification feature | `NewRuntime` provisions Email, Signing and Cleanup with scoped IAM, secrets and an SES sender unless supplied. |
-| Host integration | Parent application | Supplies routes, authentication, host storage and the acceptance adapter. See the [AWS diagrams](architecture.md#aws-test-host). |
+| Host integration | Parent application | Supplies routes, authentication, host storage and the acceptance adapter. See the [AWS diagrams](topology.md#aws-test-host). |
 | Effective timing policy | Parent application | Validated at declaration, before Pulumi registration and by runtime constructors. The configuration inventory can describe delivery through `EMAIL_VERIFICATION_POLICY`. |
 
 `feature.Declare(instanceID, policy)` offers

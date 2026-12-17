@@ -1,9 +1,9 @@
 # Storage ownership and default database
 
-[Design overview](../verification-only-plan.md) · [Architecture](architecture.md)
+[Design index](../README.md) · [Architecture](../architecture.md)
 
-The [AWS test host](architecture.md#aws-test-host) provisions two tables.
-Both store versioned records under a string `pk`. The [DynamoDB adapter](../../adapters/dynamodb)
+The [AWS test host](../aws/topology.md#aws-test-host) provisions two tables.
+Both store versioned records under a string `pk`. The [DynamoDB adapter](../../../adapters/dynamodb)
 uses consistent reads and conditional writes. The ownership model below also
 covers future production duties such as key publication and business actions.
 
@@ -37,7 +37,7 @@ host database. Importing this library does not mandate DynamoDB for every host.
 | Host validator | Highest trust revision, content digest and permanent learned revocations | Prevent trust rollback across restarts |
 | Verifier key-management infrastructure | Public-key archive and authoritative key status/revocation history | Publish key material and control current trust |
 
-The planned [public-key archive](keys/archive.md) uses S3. The demo reads
+The planned [public-key archive](../keys/archive.md) uses S3. The demo reads
 the public key directly from KMS and creates no archive.
 
 ## Ownership diagram

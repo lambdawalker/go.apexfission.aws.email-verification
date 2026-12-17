@@ -1,10 +1,12 @@
 # Reusable AWS verification feature
 
+[Design index](../README.md)
+
 The feature supplies verification runtime and infrastructure through public Go
 packages. Consumers do not copy the demo's internal host or Pulumi factory.
 Each deployed Lambda has one fixed responsibility, its own role and log group.
 
-See the [AWS diagrams](architecture.md#aws-test-host) for the demo wiring.
+See the [AWS diagrams](topology.md#aws-test-host) for the demo wiring.
 The table describes the full composition. Storage-only consumers provision
 just the verifier table and signing key.
 
@@ -185,5 +187,5 @@ Stored CAS reservations, retry deadlines and attempt limits arbitrate concurrent
 invocations. An ambiguous email response can still duplicate mail. Cleanup only
 removes expired/consumed proof material; unresolved records and replay evidence
 remain retained. This change adds no destructive TTL or automatic key rotation.
-See [implementation status](../implementation-status.md) for remaining archive,
+See [implementation status](../../implementation-status.md) for remaining archive,
 revocation, reconciliation and safe-deletion work.

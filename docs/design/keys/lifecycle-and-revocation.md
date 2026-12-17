@@ -1,6 +1,6 @@
 # Key lifecycle, revocation and retention
 
-[Design overview](../../verification-only-plan.md)
+[Design index](../README.md)
 
 The demo checks the configured key directly through KMS. The lifecycle below
 describes production requirements. The library supplies a checkpoint primitive

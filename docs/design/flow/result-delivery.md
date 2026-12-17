@@ -1,10 +1,10 @@
 # Result delivery and host acknowledgment
 
-[Design overview](../verification-only-plan.md) · [Confirmation](confirmation.md)
+[Design index](../README.md) · [Confirmation](confirmation.md)
 
-The [acceptance worker](../../worker/worker.go) uses the trusted in-process
-path. [Deliver](../../worker.go) reserves a delivery attempt, calls
-[Host.Accept](../../assertion.go), then records acknowledgment in the verifier
+The [acceptance worker](../../../worker/worker.go) uses the trusted in-process
+path. [Deliver](../../../worker.go) reserves a delivery attempt, calls
+[Host.Accept](../../../assertion.go), then records acknowledgment in the verifier
 table. A remote delivery protocol and automatic reconciliation are deferred.
 
 ## Durable result and delivery routes
@@ -142,7 +142,7 @@ Keep these milestones distinct:
 | Operation complete | The host action finished and its outcome was recorded. |
 
 The host reports action failure or pending work accurately even after accepting
-verification. Do not expose assertions in result URLs or logs. The [demo polls Status](test-host.md#connect-an-android-demo). Other hosts
+verification. Do not expose assertions in result URLs or logs. The [demo polls Status](../aws/test-host.md#connect-an-android-demo). Other hosts
 choose their own client transport.
 
 ## Acceptance scenarios

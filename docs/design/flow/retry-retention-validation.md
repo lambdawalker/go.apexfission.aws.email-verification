@@ -1,8 +1,8 @@
 # Retry, retention and timing validation
 
-[Design overview](../verification-only-plan.md) · [Storage ownership](storage-ownership.md)
+[Design index](../README.md) · [Storage ownership](storage-ownership.md)
 
-[Config.Load and Config.Validate](../../config/config.go) enforce timing
+[Config.Load and Config.Validate](../../../config/config.go) enforce timing
 bounds at preflight, Pulumi configuration and runtime construction. The
 [initiation window](initiation.md#start-authorization-and-missing-record-recovery)
 defaults to 300 seconds. The cleanup gates below describe requirements for

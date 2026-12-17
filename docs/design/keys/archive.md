@@ -1,6 +1,6 @@
 # Public-key archive and signed records
 
-[Design overview](../../verification-only-plan.md)
+[Design index](../README.md)
 
 The demo does not provision a key archive. Its Pulumi state bucket serves a
 separate purpose and should never be used to distribute signing keys.

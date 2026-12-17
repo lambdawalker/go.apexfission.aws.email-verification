@@ -1,5 +1,7 @@
 # Test-host deployment wizard
 
+[Design index](../README.md)
+
 The root `deploy.sh` and `deploy.bat` run the shared [Infra Composer CLI](https://github.com/lambdawalker/go.infra.composer/tree/c57d97d680705dbc29891424e06c6d8ee059a6ff/deploycli), pinned in `tools/deploy/go.mod`. The target and feature inputs are declared in `deploy.json`. The CLI deploys only the isolated
 email-verification test host. The library and Composer integration remain usable
 without this wizard. The test host has its own authenticated Android demo API.
@@ -51,7 +53,7 @@ Remove environments before tearing down their shared index.
 
 ### Project policies in the wizard
 
-The test host's [deploy.json](../../deploy.json) sets the effective policies
+The test host's [deploy.json](../../../deploy.json) sets the effective policies
 for both the shared index and the environment stacks.
 
 | Policy | Effective value | Where to see it |
@@ -185,7 +187,7 @@ set up an SES domain identity with Easy DKIM, add the CNAME records SES provides
 in the delegated Route 53 public hosted zone or in Cloudflare DNS with proxying
 disabled. The wizard displays provider guidance and saves the selection.
 See [SES identity verification](https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html)
-and the [test client instructions](test-host.md#run-an-email-verification).
+and the [test client instructions](../aws/test-host.md#run-an-email-verification).
 
 ## Browser mode
 
@@ -439,7 +441,7 @@ scheduling, pinned-key trust and safe cleanup still apply.
 
 ## API and worker resources
 
-See [AWS request and worker diagrams](architecture.md#aws-test-host).
+See [AWS request and worker diagrams](../aws/topology.md#aws-test-host).
 
 The verification runtime group owns its secrets, sender and dedicated email,
 signing and cleanup Lambdas. The host retains dedicated start, confirm, status and
@@ -448,7 +450,7 @@ and log group; each background task has its own schedule. One shared ZIP uses a
 fixed deployment mode per function.
 
 Outputs use `testHost{Start,Confirm,Status,Email,Signing,Cleanup,Acceptance}` plus
-`Function`, `FunctionArn` and `Logs`. See the [migration notes](reusable-feature.md#existing-demo-migration).
+`Function`, `FunctionArn` and `Logs`. See the [migration notes](../aws/reusable-feature.md#existing-demo-migration).
 
 The artifact tree and topology now put `verification.backend` and
 `verification.runtime` beneath the common `email-verification` module ancestor.
