@@ -2,8 +2,10 @@
 
 [Design overview](../verification-only-plan.md) · [Confirmation](confirmation.md)
 
-Status: agreed delivery semantics; not implemented. Exact transports, wire fields,
-authentication mechanisms and retry settings remain implementation decisions.
+The [acceptance worker](../../worker/worker.go) uses the trusted in-process
+path. [Deliver](../../worker.go) reserves a delivery attempt, calls
+[Host.Accept](../../assertion.go), then records acknowledgment in the verifier
+table. A remote delivery protocol and automatic reconciliation are deferred.
 
 ## Durable result and delivery routes
 
@@ -31,7 +33,8 @@ and persist acceptance plus durable follow-up work. Acknowledge only after that
 commit succeeds. Receipt of a message alone is not acceptance.
 
 The acknowledgment identifies the accepted assertion and transaction in the
-correct issuer/host scope. Exact response fields remain to be specified.
+correct issuer/host scope. In process, a nil error from `Host.Accept` authorizes
+`Acknowledge` for the stored assertion ID.
 It confirms durable acceptance, not successful completion of account creation,
 session issuance or any other host action. Follow-up work executes idempotently
 and records its outcome separately.
@@ -100,7 +103,13 @@ must never be reported as successful acceptance.
 
 ## Failure handling and reconciliation
 
-Temporary transport, trust-source or storage failures use bounded retries with
+In the demo, binding and KMS trust loading precede reservation. Failures there
+can recur on later ticks without consuming a delivery attempt. After reservation,
+a failed acceptance leaves the result ready for another eligible tick. There is
+no separate permanent-rejection state. Status reports `unresolved_delivery` at
+the delivery limit. The production policy below requires error classification.
+
+Temporary transport, trust-source or storage failures should use bounded retries with
 backoff. Retry scheduling survives process restarts. Invalid assertions and
 mismatched bindings are permanent rejections for that result; unavailable trust
 information is a retryable availability failure, not an invalid assertion.
@@ -133,8 +142,8 @@ Keep these milestones distinct:
 | Operation complete | The host action finished and its outcome was recorded. |
 
 The host reports action failure or pending work accurately even after accepting
-verification. Do not expose assertions in result URLs or logs. Polling versus
-push updates and exact client response fields remain open.
+verification. Do not expose assertions in result URLs or logs. The [demo polls Status](test-host.md#connect-an-android-demo). Other hosts
+choose their own client transport.
 
 ## Acceptance scenarios
 
@@ -147,6 +156,6 @@ Verify retries neither renew evidence nor duplicate durable host work.
 ## Remaining decisions
 
 Specify service authentication, exact delivery/acknowledgment fields and errors,
-retry/backoff limits, reconciliation routes, remaining client status credential
+remote retry behavior, reconciliation routes, remaining client status credential
 and transport details from [Client status authorization](client-status.md), and retention of results, acceptance records and deduplication evidence.
 These details must preserve the agreed semantics above.

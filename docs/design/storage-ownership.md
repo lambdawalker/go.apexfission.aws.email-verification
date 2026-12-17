@@ -2,13 +2,17 @@
 
 [Design overview](../verification-only-plan.md) · [Architecture](architecture.md)
 
-Status: agreed design; not implemented or deployed.
+The [AWS test host](architecture.md#aws-test-host) provisions two tables.
+Both store versioned records under a string `pk`. The [DynamoDB adapter](../../adapters/dynamodb)
+uses consistent reads and conditional writes. The ownership model below also
+covers future production duties such as key publication and business actions.
 
 ## Selected default
 
 Use DynamoDB on-demand for both verifier operational storage and the host records
 in this design, with separate verifier-owned and host-owned tables. Start with
-one table per ownership boundary; finalize keys and indexes from access patterns.
+one table per ownership boundary. The demo scans transactions with a cursor
+per worker. Production indexes depend on workload.
 Separate tables do not require separate services: the host still imports the
 verifier library and runs it in-process.
 
@@ -33,8 +37,8 @@ host database. Importing this library does not mandate DynamoDB for every host.
 | Host validator | Highest trust revision, content digest and permanent learned revocations | Prevent trust rollback across restarts |
 | Verifier key-management infrastructure | Public-key archive and authoritative key status/revocation history | Publish key material and control current trust |
 
-Key archives remain in S3 under the existing legal-hold policy. This table decision
-does not move them into DynamoDB or change key-retention decisions.
+The planned [public-key archive](keys/archive.md) uses S3. The demo reads
+the public key directly from KMS and creates no archive.
 
 ## Ownership diagram
 
@@ -96,7 +100,7 @@ five total automatic attempts and a forty-eight-hour baseline after resolution
 for eligible verifier records. Cleanup must preserve all duplicate-prevention
 windows and exclude unresolved outcomes. Missing records must not recreate work.
 Executable deployment and startup timing validation is required before shipping.
-Start-validity duration, recovery handshake and exact backoff remain open.
+See [dispatch recovery](initiation.md) and [worker backoff](retry-retention-validation.md#selected-defaults).
 
 ## Rationale and alternatives
 

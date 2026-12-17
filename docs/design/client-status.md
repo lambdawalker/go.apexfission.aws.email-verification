@@ -2,8 +2,10 @@
 
 [Design overview](../verification-only-plan.md) · [Result delivery](result-delivery.md)
 
-Status: agreed design; not implemented. The host owns this credential and its
-authorization checks. The imported verifier continues to validate email proofs.
+[Host.IssueStatus and Host.Status](../../status.go) implement the optional
+pre-account credential. The demo uses `ProgressForHost` instead. Mobile requests
+require a Cognito access token and scope the operation to its subject. Operators
+invoke Status through IAM. Neither path issues this extra token.
 
 ## Scope
 
@@ -40,8 +42,9 @@ Its expiration does not cancel already accepted durable host work.
 For browsers, carry the token in a Secure, HttpOnly cookie over HTTPS.
 For native clients, use protected app storage and an authorization header.
 Never place the token in URLs, logs, analytics or error reports.
-Concrete cookie scoping, SameSite policy, token encoding and hash algorithm remain
-implementation details; they must preserve operation isolation and read-only scope.
+The library encodes 32 random bytes as unpadded base64url and stores a
+SHA-256 hash. It returns `Accepted`, `WorkPending` and `Blocked` to the host.
+The demo projects progress to `operation`, `state` and `accepted`.
 
 ## Status checks and confirmation are separate
 
@@ -97,7 +100,7 @@ and restart after an action already completed without duplicating its effects.
 
 ## Remaining implementation details
 
-Specify token entropy/encoding and hashing, cookie scoping and SameSite behavior,
+Specify cookie scoping and SameSite behavior,
 rate limits, exact status fields, issuance-response loss handling, replacement
 and revocation semantics, and cleanup/retention. These details must not broaden
 the approved read-only permissions or renew verification evidence.

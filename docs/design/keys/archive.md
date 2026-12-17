@@ -2,6 +2,9 @@
 
 [Design overview](../../verification-only-plan.md)
 
+The demo does not provision a key archive. Its Pulumi state bucket serves a
+separate purpose and should never be used to distribute signing keys.
+
 ### First-draft public-key archive and signed records
 
 Decision: retain historical public keys and their metadata indefinitely in S3,
@@ -29,8 +32,6 @@ Compliance retention is required for this first draft.
   necessary; storage protection does not establish authenticity.
 
 Reference: [S3 Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html).
-This is a recorded design decision, not an AWS deployment.
-
 #### Signed public-key record format
 
 Decision: store one JWS Compact Serialization record per published public key,
@@ -114,7 +115,6 @@ follows the three-month policy below.
   by an authorized attacker. It does not prove the original record was legitimate.
 - A separate key-management authority remains a possible future enhancement,
   not a first-draft requirement.
-
 
 ## Design diagram
 

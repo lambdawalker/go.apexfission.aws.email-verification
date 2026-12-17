@@ -2,9 +2,14 @@
 
 [Design overview](../../verification-only-plan.md)
 
+The [demo trust adapter](../../../adapters/kmstrust/trust.go) measures the
+signing window from KMS key creation, then allows `key_overlap_seconds`
+(default 603) for acceptance. No scheduled worker rotates the demo key.
+The planned production workflow measures from activation as described below.
+
 ### Rotation cadence
 
-Decision: configure `signing_key_rotation_interval_days` with a default of 365 days
+Decision: configure `rotation_seconds` with a default of 31,536,000 seconds
 (one year), measured from activation for signing. Prepare and publish replacement
 keys before that deadline so signing can switch on time. This is our operational
 policy, not an automatic expiration property of the key or KMS automatic rotation.
@@ -28,7 +33,6 @@ The imported validator module implements these responsibilities on the host's
 behalf. Waiting a week does not establish that every consumer has refreshed.
 Publication failure pauses cutover and raises an alert; it does not silently
 extend the old key's authorized signing period.
-
 
 ## Design diagram
 

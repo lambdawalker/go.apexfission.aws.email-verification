@@ -4,6 +4,10 @@ The feature supplies verification runtime and infrastructure through public Go
 packages. Consumers do not copy the demo's internal host or Pulumi factory.
 Each deployed Lambda has one fixed responsibility, its own role and log group.
 
+See the [AWS diagrams](architecture.md#aws-test-host) for the demo wiring.
+The table describes the full composition. Storage-only consumers provision
+just the verifier table and signing key.
+
 ## Ownership and permissions
 
 | Lambda | Owner | Responsibility | Data and service access, besides its logs |
@@ -77,9 +81,9 @@ acknowledgment are durable before delivery completes. There is no client-supplie
 callback URL or public verifier endpoint. `kmstrust.Load` validates one explicitly
 trusted KMS key; consumers select rotation/revocation policies for their context.
 
-`sesmailer.Mailer` supports custom subject/text/HTML rendering. An optional
-`AllowedRecipients` restriction supplements host authorization; an empty list does
-not bypass it. `WorkerFromEnvironment` handles the three feature-owned tasks only.
+`sesmailer.Mailer` supports custom subject/text/HTML rendering. A nonempty
+`AllowedRecipients` list restricts delivery. The demo leaves it empty and
+accepts one address per operation. Sender and SES account limits still apply. `WorkerFromEnvironment` handles the three feature-owned tasks only.
 
 ## Infrastructure integration
 

@@ -1,66 +1,39 @@
 # Implementation decisions
 
-[Design overview](../verification-only-plan.md)
+[Design overview](../verification-only-plan.md) · [Implementation status](../implementation-status.md)
 
 ## Default implementation scope
 
-Build the verifier as an imported library inside the host process, using trusted
-internal initiation and acceptance calls. Separate-service transport and its
-authentication are deferred to [Separate deployment](separate-deployment.md).
-This does not remove client authorization or AWS resource permissions.
+The host imports the Go verifier. In the [AWS demo](architecture.md#aws-test-host)
+seven Lambdas share a build artifact. Three authenticated operations and four
+scheduled tasks resume work from two DynamoDB tables. Each function has its
+own permissions. A [remote verifier service](separate-deployment.md) is a
+separate design option.
 
-Use [separate DynamoDB on-demand tables](storage-ownership.md) for verifier and
-host records by default. Supply the DynamoDB adapter behind storage interfaces;
-keep host storage replaceable and cleanup scoped to its owning component.
+| Decision | Implementation | What survives a retry |
+| --- | --- | --- |
+| Authorize once | [Host dispatch and transaction creation](../../core.go) | The host records dispatch before granting a one-use permit. Lookup recovers a matching transaction. Missing state after uncertain dispatch requires investigation. |
+| Queue mail durably | [Encrypted payload](../../mail.go) | A retry reuses the same proofs and deadline. SES may deliver a duplicate. |
+| Confirm once | [Conditional transition](confirmation.md) | One write clears proof material and records the verification time and pending signing work. |
+| Preserve evidence | [Issue and Deliver](../../worker.go) | The first signing reservation fixes the claims. Delivery retries reuse the selected signed bytes. |
+| Accept once | [Host.Accept](../../assertion.go) | The operation stores the assertion and `WorkPending` together. An identical delivery can recover acknowledgment. |
+| Report progress | [Demo API](../../internal/testhost/app.go) | Status reads both tables. A host acceptance can precede the verifier's acknowledgment. |
 
 ## Required timing validation
 
-Implement the [retry, retention and timing contract](retry-retention-validation.md),
-including a shared executable validator in deployment preflight, CI and startup.
-Unsafe effective configuration must block deployment before mutations and report
-field-specific errors. Documentation alone does not satisfy this requirement.
+[Configuration](../../config/config.go) supplies defaults, checks JSON overrides
+and validates timing relationships. The [Pulumi entry point](../../infrastructure/cmd/testhost/main.go)
+loads `policyJSON` before deploying the application. Runtime constructors also
+validate policy. Each transaction snapshots its policy. See [retry and retention](retry-retention-validation.md)
+for safe cleanup and the difference between proof removal and record deletion.
 
 ## Next implementation decisions
 
-- Finalize the remaining choices in [Assertion schema, signing, and trusted keys](../design/assertions.md#assertion-schema-signing-and-trusted-keys).
-  The initial fields, signed JWT/JWS format, AWS KMS approach, and proposed JWKS
-  route, ES256 selection, and operational timing defaults are recorded there.
-- Implement the agreed [initiation contract](initiation.md), including authorized
-  start and idempotency. Finalize its transport, retention and delivery details.
-- Implement [confirmation and recoverable issuance](confirmation.md); finalize
-  retry authorization, claim reservation and worker fencing.
-- Implement [result delivery and acknowledgment](result-delivery.md) through the
-  default internal call. Finalize retry/reconciliation settings and retention;
-  defer separate-service transport details.
-- Implement [client status authorization](client-status.md): host-owned read-only
-  operation token, hash-only storage and thirty-minute default. Finalize issuance,
-  replacement, revocation and client transport details.
-- Move eligibility, Cognito enrollment and grants/session code to the host side;
-  remove their permissions and integration requirements from the verifier.
-- Add shared assertion validation and host acceptance contracts; keep signing
-  keys separate from the existing proof HMAC key.
-- Test replay races, wrong audience/email/nonce, expired results, stolen B without
-  A, resend invalidation, and crashes before and after acceptance.
-- Review applicable standards before claiming conformance. PKCE-style binding,
-  signed assertions and webhook-style deduplication are design inspirations;
-  no NIST compliance or EVP interoperability is claimed.
+- Choose a production work index and reconciliation process for uncertain
+  deliveries, exhausted attempts and missing records.
+- Define resend, abuse controls, host business actions and credential recovery.
+- Implement the [key lifecycle](keys/lifecycle-and-revocation.md) and
+  [operational alerts](operations/cache-and-alerts.md) before relying on published trust.
+- Establish evidence retention, safe deletion and backup procedures for each owner.
 
-Keep proofs and signed assertions out of logs and result URLs. Deliver results
-through a direct trusted return when composed, or an authenticated backend
-handoff when separated. No AWS deployment, proof-key rotation or data migration
-is part of this documentation change.
-
-
-
-## Design diagram
-
-```mermaid
-flowchart TD
- C["Remaining service contracts"] --> I["Authorized initiation"]
- C --> D["Result delivery and crash recovery"]
- I --> V["Verifier implementation"]
- D --> V
- H["Host validation and durable trust store"] --> A["Host acceptance and durable work"]
- V --> A
- A --> T["Race, replay and recovery acceptance tests"]
-```
+See [security scenarios](security.md) for the limits of mailbox verification.

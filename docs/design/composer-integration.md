@@ -8,7 +8,7 @@ runtime does not import Pulumi. This is a foundation, not a complete AWS service
 The isolated test-host Pulumi entry point also uses `composer.Application`.
 It registers the verifier and the test host as features, binds their
 verification contract with `Application.Inject`, and deploys the plan through
-the Composer Pulumi adapter. The test-host repository owns the Pulumi component
+the Composer Pulumi adapter. The test-host package owns the Pulumi component
 factory that builds separate start/confirm/status Lambdas and the mobile API. It consumes
 the public `infrastructure.NewRuntime` component for verification secrets, SES
 and separate email/signing/cleanup workers. `NewAcceptance` deploys the host's
@@ -22,7 +22,8 @@ the shared deployment wizard.
 | Verifier DynamoDB table | Verification feature | On-demand storage with string `pk`, encryption and point-in-time recovery for versioned transactions and durable work. TTL is deliberately absent until safe cleanup is implemented. |
 | ES256 KMS key | Verification feature | P-256 asymmetric signing key. Outputs include its immutable ARN and key ID; rotation/publication remain separate implementation work. |
 | Host table | Parent application | Separate storage for dispatch, acceptance, status credentials, trust checkpoints and business work. This feature never creates or deletes the host's table. |
-| Runtime and permissions | Parent application | Imports the library, supplies AWS clients, configures its own compute, and grants table-scoped reads/writes and key-scoped signing. No new Lambda, API or Cognito pool is implied. |
+| Optional runtime | Verification feature | `NewRuntime` provisions Email, Signing and Cleanup with scoped IAM, secrets and an SES sender unless supplied. |
+| Host integration | Parent application | Supplies routes, authentication, host storage and the acceptance adapter. See the [AWS diagrams](architecture.md#aws-test-host). |
 | Effective timing policy | Parent application | Validated at declaration, before Pulumi registration and by runtime constructors. The configuration inventory can describe delivery through `EMAIL_VERIFICATION_POLICY`. |
 
 `feature.Declare(instanceID, policy)` offers
@@ -99,8 +100,7 @@ no cloud resources. This is not a live AWS deployment or an IAM authorization te
 
 `infrastructure/examples/embedded` is an optional Pulumi entry point requiring
 `domain` and `policyJSON` configuration, plus the parent AWS provider settings.
-It provisions only verifier storage/signing, not a usable email service. No cloud
-update was executed to validate this change. The optional runtime below supplies
+It provisions only verifier storage/signing, not a usable email service. The optional runtime below supplies
 SES, scoped IAM and separate bounded email/signing/cleanup workers.
 Archive/legal-hold publication, rotation, production work indexing, monitoring
 and host business integration remain explicit production work.

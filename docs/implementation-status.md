@@ -1,7 +1,8 @@
-# First executable implementation
+# Implementation status
 
-This branch implements an initial in-process core, not the whole production
-system. No AWS deployment or migration has been performed.
+The repository includes the Go library, reusable AWS components and a deployable
+[test host](design/architecture.md#aws-test-host). This page describes source
+capabilities. Check the deployment report for a particular environment.
 
 ## Implemented
 
@@ -73,8 +74,8 @@ implemented. These choices are explicit and configurable for review.
   account provisioning implementation.
 - Remaining infrastructure provisioning, IAM least privilege, monitoring/alerts
   and live AWS tests. Composer integration now provisions verifier storage/signing,
-  and the optional public AWS runtime now provisions secrets, sender identity and a
-  separately permissioned worker. Full production scheduling/trust lifecycle work
+  and the optional public AWS runtime now provisions secrets, sender identity and three
+  separately permissioned workers. Full production scheduling/trust lifecycle work
   remains outstanding. Preflight provides a gate but
   does not automatically instrument deployment commands outside this repository.
 - Additional independent cryptographic interoperability and adversarial review.
@@ -113,9 +114,9 @@ workers. A public helper deploys the application-owned acceptance adapter.
 workers, pinned KMS trust and durable acceptance into a separate deployable test
 stack through the public AWS runtime. Start, confirm, status, email, signing,
 cleanup and acceptance each have a dedicated Lambda.
-This is a low-volume operator harness, not the production scheduler,
-archive/revocation protocol or user-facing application. No live AWS run was
-performed. Host progress has a read-only backend API for IAM-authenticated callers.
+The low-volume demo supports direct IAM invocation and an authenticated
+Android API. The Status Lambda reads host and verifier records without
+loading proof secrets.
 
 ## Reusable runtime extraction
 

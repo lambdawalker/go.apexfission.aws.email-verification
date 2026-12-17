@@ -2,14 +2,14 @@
 
 [Design overview](../verification-only-plan.md) · [Initiation](initiation.md)
 
-Status: agreed confirmation and durability design; not implemented. Operation and
-state names below describe the logical contract. Exact wire names, retry credentials
-and concrete transport remain to be finalized. See the agreed
-[result-delivery semantics](result-delivery.md).
+[Service.Confirm](../../core.go) accepts A plus exactly one of B or C.
+The [demo API](test-host.md#connect-an-android-demo) takes `operation`, `secret`
+and `code`. Its host looks up the transaction ID. The diagram below shows
+the library boundary including the optional link path.
 
 ## Confirmation inputs and validation
 
-The client supplies the transaction ID, secret A, and either link proof B or
+The host supplies the transaction ID, secret A, and either link proof B or
 code C. A is mandatory; B alone, C alone, and B+C cannot confirm. Validate A against
 the stored challenge and validate the chosen email proof against the current
 transaction and proof generation. Preserve expiry, attempt budgets, resend
@@ -45,7 +45,7 @@ sequenceDiagram
     V->>V: Validate proofs, bindings, expiry and limits
     V->>D: Atomically confirm, consume proofs and record issuance work
     D-->>V: Commit succeeds
-    V-->>C: Proof confirmed; result may still be pending
+    V-->>C: Proof confirmed, result pending
     W->>D: Resume durable issuance work
     W->>K: Sign assertion with authorized key
     alt Signing succeeds
@@ -65,8 +65,8 @@ A confirmation response is not itself the signed evidence authorizing host actio
 
 - Before confirmation commit: no successful confirmation exists; a retry must
   satisfy the current proof checks.
-- After commit but before the response: an authorized retry returns the recorded
-  status without consuming proofs again or scheduling another verification.
+- After commit but before the response, poll Status. A duplicate Confirm with
+  matching A returns `ErrState` (HTTP 409, `retry_later` in the demo).
 - After commit but before signing: resume durable issuance work after a crash
   or temporary KMS outage. Do not ask the user to repeat proof validation while
   the original evidence remains usable.
@@ -79,8 +79,8 @@ Preserve the original verification time throughout recovery. Preserve the
 assertion identity, bindings and original expiration once assigned; retries must
 not renew an acceptance window. Issuance time and expiration must be fixed
 durably for the issuance attempt before retryable signing, rather than recalculated
-after each failure. The exact claim-reservation and worker-fencing mechanism
-remains an implementation detail.
+after each failure. `ReserveIssue` persists the claims, attempt count and next eligible time.
+`SaveResult` conditionally selects one result for that assertion ID.
 
 ```mermaid
 flowchart TD
@@ -106,9 +106,8 @@ Never restore consumed proofs or rewrite verification time to bypass expiration.
 
 Every repeated confirmation or status request must establish authorization for
 the original transaction. Transaction ID alone is insufficient. Do not interpret
-consumed email proofs as a new confirmation. The exact credential/session contract
-for retrieving recorded status, its lifetime and retention remain open; this
-document does not authorize anonymous status or assertion retrieval.
+consumed email proofs as a new confirmation. The demo requires a Cognito access token or IAM invocation permission.
+See [status credentials](client-status.md) for other hosts.
 
 ## Acceptance scenarios
 
@@ -116,7 +115,7 @@ document does not authorize anonymous status or assertion retrieval.
 - Missing or incorrect A fails, including valid B+C without A.
 - Expired, superseded or exhausted proofs cannot win a confirmation race.
 - Concurrent confirmations produce one successful durable transition.
-- A lost response after commit returns recorded status to an authorized retry.
+- An authorized Status request recovers progress after a lost response.
 - Crash or storage failure cannot strand consumed proofs without issuance work.
 - KMS recovery preserves the original verification time and fixed issuance claims.
 - Concurrent signing and crashes around result persistence expose one selected result.
@@ -125,8 +124,6 @@ document does not authorize anonymous status or assertion retrieval.
 
 ## Remaining decisions
 
-Define retry/status authorization, exact errors and wire fields, durable claim
-reservation and worker fencing, recovery scheduling and retention.
-[Result delivery, host acknowledgment and client completion ownership](result-delivery.md)
-are decided; concrete transport and authorization details remain open.
-See [assertion timing](assertions.md) and [host acceptance](architecture.md#replay-prevention-and-crash-recovery).
+Resend generations, production worker coordination and recovery after exhaustion
+remain application work. See [result delivery](result-delivery.md) and
+[assertion timing](assertions.md).

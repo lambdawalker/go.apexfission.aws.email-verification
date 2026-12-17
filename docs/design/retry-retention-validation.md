@@ -2,26 +2,32 @@
 
 [Design overview](../verification-only-plan.md) · [Storage ownership](storage-ownership.md)
 
-Status: agreed requirements; validation code and deployment integration are not yet
-implemented. The start window defaults to 300 seconds; see the
-[initiation recovery contract](initiation.md#start-authorization-and-missing-record-recovery).
+[Config.Load and Config.Validate](../../config/config.go) enforce timing
+bounds at preflight, Pulumi configuration and runtime construction. The
+[initiation window](initiation.md#start-authorization-and-missing-record-recovery)
+defaults to 300 seconds. The cleanup gates below describe requirements for
+future record deletion. The demo only purges spent proof material.
 
 ## Selected defaults
 
 - Five total automatic attempts, including the first, per logical signing or
   result-delivery work item. Persist the count across restarts and worker changes.
-  Retries use backoff for temporary failures; permanent rejection is not retried.
-  User proof-entry attempts and resends have separate budgets.
+  The same limit applies separately to email. Proof entry uses `proof_attempts`
+  (default five). The demo has no resend action. See [failure handling](result-delivery.md#failure-handling-and-reconciliation)
+  for failures before reservation and the limits of error classification.
 - Forty-eight hours after a resolved terminal outcome for eligible verifier
   operational and minimal duplicate-prevention records, subject to the safety
   conditions below. This does not apply to host evidence, permanent revocations
   or the indefinite public-key archive.
 - Neither retry nor retention extends proof validity, assertion expiration,
   maximum verification age, signing authorization or host-operation deadlines.
-- Exhausting attempts does not prove non-acceptance. Uncertain delivery enters
-  reconciliation/review and is excluded from automatic resolved-record cleanup.
+- Exhausting attempts does not prove non-acceptance. Uncertain delivery requires
+  manual review and is excluded from automatic resolved-record cleanup.
 
-Exact backoff, reconciliation budgets and review policy remain to be specified.
+Signing and delivery reserve a ten-second call timeout plus random jitter
+from zero through a cap that starts at one second and doubles up to thirty
+seconds. Email reserves the timeout plus maximum backoff. These are defaults.
+A worker can act only on a subsequent eligible tick.
 The earlier twenty-attempt, seven-day and twenty-four-hour proposals are not
 selected defaults.
 
@@ -83,8 +89,7 @@ settings; preserve per-record deadlines or an equivalent versioned policy.
 
 ## Required executable configuration validator
 
-Implement a shared typed validation function used by deployment preflight and
-runtime initialization. It must validate the effective environment configuration
+Use the shared typed validator for deployment preflight and runtime initialization. It must validate the effective environment configuration
 after defaults and overrides are resolved, before deployment mutations occur.
 On failure, exit nonzero, stop deployment, and name the conflicting fields,
 values and violated invariant. Do not silently clamp or replace unsafe values.
@@ -138,7 +143,7 @@ effective configuration blocks deployment before mutations, and startup rejects 
 
 ## Remaining decisions
 
-Finalize the selected start-authorization binding and safe first-creation/recovery
-handshake implementation, backoff parameters, reconciliation limits, proof-secret cleanup and
-backup retention. Deployment validation is a required implementation deliverable,
-not functionality delivered by this documentation update.
+Define reconciliation limits, backup retention and production deletion checks
+against stored deadlines. The default retry window is one day. The library
+records `CleanupAt` on acknowledgment as the latest of the retention deadline,
+start deadline and transaction creation plus the retry window. No TTL consumes it.

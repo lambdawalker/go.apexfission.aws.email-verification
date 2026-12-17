@@ -7,6 +7,8 @@ Go prevents unrelated modules from importing `internal/testhost` or
 `infrastructure/internal/teststack`. The `cmd/testhost` packages are executables.
 The source remains visible in the repository.
 
+[AWS request and worker diagrams](architecture.md#aws-test-host) · [Deployment wizard](deployment-wizard.md)
+
 ## Stack boundary
 
 | Artifact | Purpose |
@@ -26,7 +28,8 @@ The reusable feature's three workers live under `email-verification` →
 `verification.runtime`. The application's four functions live under `testhost.app`.
 See the [responsibility and permission table](reusable-feature.md#ownership-and-permissions).
 
-The test host fixes its host ID and audience from the project and stack. Each start request
+The host ID and audience are `<Pulumi project>-<stack>`. The issuer is
+`urn:email-verification:test:<host ID>`. Each start request
 accepts a single plain email address. Retries must keep the original address.
 Use a new operation for a different inbox. Grant `lambda:InvokeFunction` only to test
 operators. Mobile operations are scoped to the authenticated Cognito user.
@@ -40,12 +43,10 @@ Prefer the root `deploy.sh` / `deploy.bat` [guided wizard](deployment-wizard.md)
 The explicit commands below remain the low-level helper for an already selected
 Pulumi backend; do not switch backends when moving an existing stack to the wizard.
 
-
 Prerequisites: Go 1.25+ for the Lambda build, Go 1.27.3+ for the infrastructure
-module, Python 3, AWS CLI, Pulumi CLI, a Pulumi backend and an AWS deployment
+module, uv with Python 3, AWS CLI, Pulumi CLI, a Pulumi backend and an AWS deployment
 profile. Go can download the newer infrastructure toolchain automatically.
-Use a dedicated AWS test account/profile where available. No AWS deployment has
-been performed by this implementation change.
+Use a dedicated test account or profile.
 
 From the repository root:
 
@@ -162,19 +163,19 @@ such as `expired` or `attempts_exhausted`.
 Use the exported outputs file so each action invokes its dedicated Lambda:
 
 ```sh
-python3 scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
-python3 scripts/testhost-client.py email --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
+uv run scripts/testhost-client.py email --outputs .testhost/outputs.json
 # Read the email. The code is prompted without echoing it:
-python3 scripts/testhost-client.py confirm --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py signing --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
-python3 scripts/testhost-client.py status --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py confirm --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py signing --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
+uv run scripts/testhost-client.py status --outputs .testhost/outputs.json
 ```
 
 Manual invocations accelerate the test; independent minute schedules also advance
 these phases. Cleanup removes consumed/expired proofs, retaining durable evidence.
-The expected final response has `accepted: true` and `state: acknowledged`.
+After successful delivery, Status returns `"accepted": true` and `"state": "acknowledged"`.
 An exhausted retry budget, expiry or unresolved operation is reported separately.
 A lost confirmation response should be followed by `status`, not a new request.
 

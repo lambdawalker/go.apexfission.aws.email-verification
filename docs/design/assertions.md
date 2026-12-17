@@ -4,8 +4,8 @@
 
 ## Assertion schema, signing, and trusted keys
 
-Status: initial design baseline from our discussion; not implemented. Exact field
-names below are proposed contract names. ES256 and operational timing defaults are selected for the first version.
+[SignAssertion and ValidateAssertion](../../assertion.go) implement this profile.
+The timing settings use the JSON names in [config.Config](../../config/config.go).
 
 ### Format and initial schema
 
@@ -73,15 +73,15 @@ chosen by an untrusted client or by a token's claims.
 
 | Configuration | Default | Clock starts at | Purpose |
 | --- | --- | --- | --- |
-| `assertion_lifetime_seconds` | 600 (10 minutes) | `iat`, original assertion issuance | Limits how long an issued assertion can be accepted. |
-| `max_verification_age_seconds` | 900 (15 minutes) | `verified_at`, successful proof validation | Prevents delayed issuance from making old verification evidence fresh. |
-| `clock_tolerance_seconds` | 3 seconds | Applied during timestamp validation | Allows small differences between verifier and host clocks. |
+| `assertion_seconds` | 600 (10 minutes) | `iat`, original assertion issuance | Limits how long an issued assertion can be accepted. |
+| `verification_age_seconds` | 900 (15 minutes) | `verified_at`, successful proof validation | Prevents delayed issuance from making old verification evidence fresh. |
+| `tolerance_seconds` | 3 seconds | Applied during timestamp validation | Allows small differences between verifier and host clocks. |
 
 The separate email-proof lifetime remains ten minutes from proof creation. It
 limits when the user can complete verification, not when the host accepts the
 subsequently issued assertion.
 
-The verifier sets `exp = iat + assertion_lifetime_seconds` at original issuance.
+The verifier sets `exp = iat + assertion_seconds` at original issuance.
 The host enforces its trusted configured maximum assertion lifetime as well as
 the signed expiration and maximum verification age. Configuration must specify
 positive integer lifetimes and a nonnegative integer clock tolerance, with
@@ -93,11 +93,11 @@ With `now` sampled at host acceptance and `S` the configured tolerance, require:
 
 ```text
 verified_at <= iat < exp
-exp - iat <= host_config.assertion_lifetime_seconds
+exp - iat <= host_config.assertion_seconds
 iat <= now + S
 verified_at <= now + S
 now < exp + S
-now < verified_at + host_config.max_verification_age_seconds + S
+now < verified_at + host_config.verification_age_seconds + S
 now < host_pending_operation_deadline
 ```
 
@@ -182,7 +182,6 @@ field older consumers can ignore.
 Acceptance checks must include malformed/noncanonical IDs, mismatched email
 strings, missing/unsupported versions, and harmless informational additions that
 leave all required checks intact.
-
 
 ## Design diagram
 
