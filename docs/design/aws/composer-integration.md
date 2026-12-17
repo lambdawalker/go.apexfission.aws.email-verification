@@ -5,7 +5,8 @@
 The runtime remains an imported Go library. The `feature` package uses
 `go.infra.composer` for deployment contracts; the separate `infrastructure` Go
 module uses Composer's Pulumi adapter and native AWS constructors. Importing the
-runtime does not import Pulumi. This is a foundation, not a complete AWS service.
+runtime does not import Pulumi. The deployment contract exposes the backend outputs.
+Applications choose which runtime components to attach to that backend.
 
 The isolated test-host Pulumi entry point also uses `composer.Application`.
 It registers the verifier and the test host as features, binds their
@@ -23,6 +24,7 @@ shared deployment wizard.
 | ES256 KMS key | Verification feature | P-256 asymmetric signing key. Outputs include its immutable ARN and key ID; rotation/publication remain separate implementation work. |
 | Host table | Parent application | Separate storage for dispatch, acceptance, status credentials, trust checkpoints and business work. Use an existing dedicated table or let the complete API provision a protected one. |
 | Optional runtime | Verification feature | `NewRuntime` provisions Email, Signing and Cleanup with scoped IAM, secrets and an SES sender unless supplied. |
+| Complete API | Verification feature | `NewCompleteAPI` includes `NewRuntime`, adds Start, Confirm, Status and scheduled Acceptance, and optionally attaches routes to the application gateway. |
 | Host integration | Parent application | Chooses authentication, storage and business policy. See the [AWS diagrams](topology.md#aws-test-host). |
 | Effective timing policy | Parent application | Validated at declaration, before Pulumi registration and by runtime constructors. The configuration inventory can describe delivery through `EMAIL_VERIFICATION_POLICY`. |
 

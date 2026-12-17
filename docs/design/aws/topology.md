@@ -9,6 +9,33 @@ environment. The shared index never receives the address, code or assertion.
 
 Trace a single request in the [AWS verification sequence](verification-sequence.md).
 
+## Pulumi ownership
+
+The deployment report shows two top-level groups in each demo environment.
+Arrows here show Pulumi parentage. The [request path](#request-path) below
+shows how those resources communicate.
+
+```mermaid
+flowchart LR
+    F["email-verification"] --> B["verification.backend"]
+    F --> R["verification.runtime"]
+    F --> A["verification.api"]
+    F --> W["verification.acceptance"]
+    B --> DB["DynamoDB transactions and KMS signing key"]
+    R --> Jobs["Email, Signing, Cleanup, SES and Secrets Manager"]
+    A --> Routes["Start, Confirm, Status and three HTTP routes"]
+    W --> Worker["Acceptance Lambda and EventBridge schedule"]
+    H["testhost.app"] --> Records["DynamoDB host records"]
+    H --> Gateway["HTTP API, stage and JWT authorizer"]
+    H --> Identity["Cognito user pool and app client"]
+    H --> Domain["DNS, ACM certificate and domain mapping"]
+```
+
+The demo passes its own records table to [NewCompleteAPI](complete-api.md).
+If an application omits `HostTable`, the constructor creates the table under
+the acceptance group. The application still owns the data and its retention.
+The shared index runs in a separate stack.
+
 ## Request path
 
 ```mermaid

@@ -83,7 +83,7 @@ sequenceDiagram
     V-->>H: Confirmed
     H-->>C: Confirmed, acceptance pending
     W->>W: Signing stores the KMS-signed assertion
-    W->>W: Acceptance validates, commits host work and acknowledges
+    W->>W: Acceptance validates, stores evidence and a work marker, then acknowledges
     C->>H: Poll status for this operation
     H-->>C: State and accepted flag
 ```
@@ -101,7 +101,11 @@ Losing A requires starting over. There is no resend endpoint.
 ## AWS test host
 
 The shared directory supplies connection settings. Verification requests go
-directly to the selected environment.
+directly to the selected environment. The [Complete API](aws/complete-api.md)
+provides all seven Lambdas and attaches routes to the demo's gateway. The
+[Pulumi groups](aws/topology.md#pulumi-ownership) show which resources move
+with the feature. The demo supplies authorization and omits the optional
+[verified callback](flow/result-delivery.md#normal-delivery-and-lost-acknowledgment).
 
 - <a name="request-path"></a>[Request path](aws/topology.md#request-path) follows a mobile request from Cognito through API Gateway to the three API Lambdas.
 - <a name="background-work"></a>[Background work](aws/topology.md#background-work) shows how four independent workers coordinate through DynamoDB.

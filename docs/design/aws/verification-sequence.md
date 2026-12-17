@@ -8,6 +8,10 @@ four workers has its own one-minute EventBridge rule and scans the transactions
 table independently. The numbered phases show one successful run. Polling can
 begin after Start, and cleanup can run as soon as proofs are spent or expired.
 
+Phase 5 shows the demo with no business callback. Applications that configure
+`Hooks.OnVerified` run it inside Acceptance before acknowledgment. See the
+[callback and retry sequence](../flow/result-delivery.md#normal-delivery-and-lost-acknowledgment).
+
 ```mermaid
 sequenceDiagram
     autonumber

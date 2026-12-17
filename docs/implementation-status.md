@@ -69,9 +69,9 @@ implemented. These choices are explicit and configurable for review.
   token keys or a stale static key map. CommitTrust alone is not a full validator.
 - Public-key archive publication/legal holds, bootstrap, rotation/revocation
   workflows, and host revocation-review indexing and remediation worker.
-- Host business-work execution and outcomes, status-cookie/HTTP authorization,
-  credential recovery and revocation. WorkPending is a durable marker, not an
-  account provisioning implementation.
+- Application-specific business actions, outcome reporting, reconciliation,
+  status-cookie authorization, credential recovery and revocation. The application
+  supplies idempotent business logic for the optional verified callback.
 - Remaining infrastructure provisioning, IAM least privilege, monitoring/alerts
   and live AWS tests. Composer integration now provisions verifier storage/signing,
   and the optional public AWS runtime now provisions secrets, sender identity and three
@@ -97,7 +97,9 @@ flowchart TD
     C --> I["Persisted claims and signing attempts"]
     I --> R["Persisted result"]
     R --> A["Host acceptance and work marker"]
-    A --> K["Verifier acknowledgment and cleanup boundary"]
+    A -->|Handler configured| W["Run pending work and clear marker on success"]
+    W --> K["Verifier acknowledgment"]
+    A -->|No handler| K
 ```
 
 ## Composer integration
@@ -105,7 +107,9 @@ flowchart TD
 [Composer integration](design/aws/composer-integration.md) adds a versioned feature
 contract, validated configuration inventory, isolated Pulumi module, ownership
 labels and native composition tests. The [complete API](design/aws/complete-api.md) provides
-all seven functions and optional protected host storage.
+all seven functions and optional protected host storage. The acceptance worker
+supports an [optional verified callback](design/flow/result-delivery.md#normal-delivery-and-lost-acknowledgment)
+with bounded delivery retries. The demo leaves the work marker set.
 
 ## Isolated test host
 

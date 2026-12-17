@@ -44,7 +44,20 @@ For native clients, use protected app storage and an authorization header.
 Never place the token in URLs, logs, analytics or error reports.
 The library encodes 32 random bytes as unpadded base64url and stores a
 SHA-256 hash. It returns `Accepted`, `WorkPending` and `Blocked` to the host.
-The demo projects progress to `operation`, `state` and `accepted`.
+The [Complete API](../../../verificationapi/app.go) projects progress to
+`operation`, `state` and `accepted`. It keeps `WorkPending` private.
+
+| Status observation | Interpretation |
+| --- | --- |
+| `state=confirmed` | Proofs passed. Signing may still be pending. |
+| `state=ready` | The signed assertion is stored and delivery is outstanding. |
+| `accepted=true` | The host committed evidence. Application work may still be pending. |
+| `state=acknowledged` | Delivery finished. The demo performs no business action. |
+| `state=unresolved_delivery` | The attempt budget was reached with delivery still outstanding. Check host acceptance separately. |
+
+Use the application's own outcome for account or session completion. See
+[delivery recovery](result-delivery.md#normal-delivery-and-lost-acknowledgment)
+for callback retries.
 
 ## Status checks and confirmation are separate
 
