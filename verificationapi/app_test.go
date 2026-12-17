@@ -1,4 +1,4 @@
-package testhost
+package verificationapi
 
 import (
 	"context"
@@ -30,7 +30,8 @@ func (m *mailbox) Send(_ context.Context, address string, p v.Proofs) error {
 }
 
 type fixture struct {
-	app            *App
+	onVerified     v.VerifiedHandler
+	app            *application
 	workers        map[worker.Task]*worker.Worker
 	source         worker.Source
 	mail           *mailbox
@@ -64,7 +65,7 @@ func (f *fixture) restart(t *testing.T) {
 		t.Fatal(e)
 	}
 	protector, _ := v.NewAESProtector([]byte(strings.Repeat("e", 32)))
-	f.app = &App{Host: host, Service: svc, Store: f.host, Protector: protector, Policy: policy, HostID: "test", Now: clock}
+	f.app = &application{Host: host, Service: svc, Store: f.host, Protector: protector, Policy: policy, HostID: "test", Now: clock}
 	trust := func(context.Context) (v.Trust, error) {
 		return pinnedTrust{"test-issuer", "test-key", v.KeyTrust{Public: &f.key.PublicKey, State: "active", SigningFrom: f.now.Add(-time.Hour), SigningUntil: f.now.Add(time.Hour), AcceptUntil: f.now.Add(time.Hour), CheckedAt: f.now}}, nil
 	}
@@ -84,7 +85,7 @@ func (f *fixture) restart(t *testing.T) {
 		case worker.Signing:
 			settings.Signer = v.LocalSigner{ID: "test-key", Key: f.key}
 		case worker.Acceptance:
-			settings.Deliver = worker.InProcess(processor, host, "test-issuer", trust)
+			settings.Deliver = worker.InProcess(processor, host.WithVerifiedHandler(f.onVerified), "test-issuer", trust)
 		}
 		f.workers[task], err = worker.New(settings)
 		if err != nil {
@@ -352,9 +353,55 @@ func TestStatusUsesOnlySecretFreeReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	status := &App{Reader: reader, Host: host, Store: hostStore, HostID: f.app.HostID, Now: f.app.Now}
+	status := &application{Reader: reader, Host: host, Store: hostStore, HostID: f.app.HostID, Now: f.app.Now}
 	out, err := status.Handle(ctx, Input{Action: "status", Operation: f.input.Operation})
 	if err != nil || out.Code != "" || out.State != "pending" || out.Accepted {
 		t.Fatalf("status: %+v %v", out, err)
+	}
+}
+
+func TestVerifiedCallbackRetriesAfterDurableAcceptance(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	var calls []v.VerifiedResult
+	f.onVerified = func(ctx context.Context, r v.VerifiedResult) error {
+		progress, err := f.app.Host.ProgressForHost(ctx, "test", f.input.Operation)
+		if err != nil || !progress.Accepted || !progress.WorkPending {
+			t.Fatal("callback before acceptance", progress, err)
+		}
+		calls = append(calls, r)
+		if len(calls) == 1 {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
+	f.restart(t)
+	if out, err := f.app.Handle(ctx, f.input); err != nil || out.Code != "" {
+		t.Fatal(out, err)
+	}
+	if err := f.step(ctx, f.tx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := f.app.Handle(ctx, Input{Action: "confirm", Operation: f.input.Operation, Secret: f.secret, Code: f.mail.proof.Code}); err != nil || out.Code != "" {
+		t.Fatal(out, err)
+	}
+	if err := f.step(ctx, f.tx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.step(ctx, f.tx(t)); err != context.DeadlineExceeded {
+		t.Fatal(err)
+	}
+	tx := f.tx(t)
+	if tx.State != "ready" || len(calls) != 1 || calls[0].AssertionID != tx.AssertionID || calls[0].Email != f.input.Email {
+		t.Fatal("lost original evidence")
+	}
+	f.now = tx.DeliveryNext
+	f.restart(t)
+	if err := f.step(ctx, f.tx(t)); err != nil {
+		t.Fatal(err)
+	}
+	progress, err := f.app.Host.ProgressForHost(ctx, "test", f.input.Operation)
+	if err != nil || progress.WorkPending || len(calls) != 2 || calls[1] != calls[0] || f.tx(t).State != "acknowledged" {
+		t.Fatal(progress, err)
 	}
 }

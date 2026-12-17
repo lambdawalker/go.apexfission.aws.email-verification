@@ -5,11 +5,11 @@ import (
 	"regexp"
 	"strings"
 
+	infra "github.com/lambdawalker/go.apexfission.aws.email-verification/infrastructure"
 	"github.com/lambdawalker/go.infra.composer/adapters/pulumi/awsnames"
 	names "github.com/lambdawalker/go.infra.composer/awsnames"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/apigatewayv2"
 	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/cognito"
-	"github.com/pulumi/pulumi-aws/sdk/v6/go/aws/lambda"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 )
 
@@ -66,7 +66,7 @@ func (s MobileSettings) hostname(stack string) (string, error) {
 	return host, nil
 }
 
-func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host string, functions map[string]*lambda.Function, opts []pulumi.ResourceOption) error {
+func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host string, gateway *infra.Gateway, opts []pulumi.ResourceOption) error {
 	pool, err := awsnames.NewAutoNamed(ctx, names.CognitoUserPool, cognito.NewUserPool, name+"-demo-users", &cognito.UserPoolArgs{
 		AdminCreateUserConfig: &cognito.UserPoolAdminCreateUserConfigArgs{AllowAdminCreateUserOnly: pulumi.Bool(true)},
 	}, opts...)
@@ -111,38 +111,7 @@ func deployMobile(ctx *pulumi.Context, name string, s MobileSettings, host strin
 	if err != nil {
 		return err
 	}
-	for _, action := range []string{"start", "confirm", "status"} {
-		function := functions[action]
-		integrationOptions := append([]pulumi.ResourceOption{}, opts...)
-		if action == "start" {
-			integrationOptions = append(integrationOptions, pulumi.Aliases([]pulumi.Alias{{Name: pulumi.String(name + "-demo-invoke")}}))
-		}
-		integration, err := apigatewayv2.NewIntegration(ctx, name+"-demo-invoke-"+action, &apigatewayv2.IntegrationArgs{ApiId: api.ID(), IntegrationType: pulumi.String("AWS_PROXY"), IntegrationUri: function.InvokeArn, PayloadFormatVersion: pulumi.String("2.0")}, integrationOptions...)
-		if err != nil {
-			return err
-		}
-		route := "/v1/verification/" + action
-		routeKey := "POST " + route
-		if err := names.Validate(names.APIGatewayRoute, routeKey); err != nil {
-			return err
-		}
-		permission, err := newDemoAPIPermission(ctx, name, action, &lambda.PermissionArgs{
-			Action: pulumi.String("lambda:InvokeFunction"), Function: function.Name,
-			Principal: pulumi.String("apigateway.amazonaws.com"),
-			SourceArn: pulumi.Sprintf("%s/$default/POST%s", api.ExecutionArn, route),
-		}, opts...)
-		if err != nil {
-			return err
-		}
-		routeOptions := append(append([]pulumi.ResourceOption{}, opts...), pulumi.DependsOn([]pulumi.Resource{permission}))
-		_, err = apigatewayv2.NewRoute(ctx, name+"-demo-"+action, &apigatewayv2.RouteArgs{
-			ApiId: api.ID(), RouteKey: pulumi.String(routeKey), AuthorizationType: pulumi.String("JWT"),
-			AuthorizerId: auth.ID(), Target: pulumi.Sprintf("integrations/%s", integration.ID()),
-		}, routeOptions...)
-		if err != nil {
-			return err
-		}
-	}
+	gateway.API, gateway.Authorizer = api, auth
 	if err := deployMobileDomain(ctx, name, s, host, api, stage, opts); err != nil {
 		return err
 	}

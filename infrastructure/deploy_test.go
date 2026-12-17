@@ -25,6 +25,12 @@ func (m *monitor) NewResource(a pulumi.MockResourceArgs) (string, resource.Prope
 	defer m.mu.Unlock()
 	m.calls = append(m.calls, a)
 	out := a.Inputs.Copy()
+	if a.TypeToken == "aws:apigatewayv2/api:Api" {
+		out["executionArn"] = resource.NewStringProperty("arn:api")
+	}
+	if a.TypeToken == "aws:lambda/function:Function" {
+		out["invokeArn"] = resource.NewStringProperty("invoke:" + a.Name)
+	}
 	out["name"] = resource.NewStringProperty(a.Name)
 	out["arn"] = resource.NewStringProperty("arn:aws:mock::123:" + a.Name)
 	out["keyId"] = resource.NewStringProperty(a.Name)

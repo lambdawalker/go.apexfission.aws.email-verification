@@ -257,7 +257,12 @@ func assertAPIPermission(t *testing.T, r pulumi.MockResourceArgs, action string)
 		t.Fatalf("incorrect invocation scope for %q", r.Name)
 	}
 	if action != "start" {
-		if len(r.RegisterRPC.GetAliases()) != 0 || r.Inputs["statementId"].StringValue() != r.Name {
+		for _, alias := range r.RegisterRPC.GetAliases() {
+			if alias.GetSpec().GetName() != "" {
+				t.Fatalf("must not adopt old combined Lambda grant for %s", action)
+			}
+		}
+		if r.Inputs["statementId"].StringValue() != r.Name {
 			t.Fatalf("%s permission must have a new identity and statement ID", action)
 		}
 		return
@@ -366,5 +371,40 @@ func TestFeatureComponentsShareModuleAncestor(t *testing.T) {
 	}
 	if len(seen) != 7 {
 		t.Fatalf("missing hierarchy members: %v", seen)
+	}
+}
+
+func TestCompleteAPIReparentsEveryDemoResource(t *testing.T) {
+	m := &mocks{}
+	err := pulumi.RunErr(func(ctx *pulumi.Context) error {
+		return Deploy(ctx, Settings{Domain: "example.test", Sender: "sender@example.test", Archive: archive(t), Policy: config.Defaults(), Mobile: MobileSettings{DNSProvider: "route53"}})
+	}, pulumi.WithMocks("email-verification-testhost", "test-ci", m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, r := range m.rows {
+		for _, group := range []string{"verification.api", "verification.acceptance"} {
+			if r.Name == group && !strings.HasSuffix(r.RegisterRPC.GetParent(), "::email-verification") {
+				t.Fatal("wrong feature group", r.Name)
+			}
+			if !strings.HasSuffix(r.RegisterRPC.GetParent(), "::"+group) {
+				continue
+			}
+			counts[group]++
+			adopted := false
+			for _, a := range r.RegisterRPC.GetAliases() {
+				spec := a.GetSpec()
+				if strings.HasSuffix(spec.GetParentUrn(), "::testhost.app") && spec.GetName() == "" {
+					adopted = true
+				}
+			}
+			if !adopted {
+				t.Errorf("missing former parent alias for %s", r.Name)
+			}
+		}
+	}
+	if counts["verification.api"] != 24 || counts["verification.acceptance"] != 9 {
+		t.Fatalf("unexpected migrated resources %v", counts)
 	}
 }

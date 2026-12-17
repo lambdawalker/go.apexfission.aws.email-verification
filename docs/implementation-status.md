@@ -104,9 +104,8 @@ flowchart TD
 
 [Composer integration](design/aws/composer-integration.md) adds a versioned feature
 contract, validated configuration inventory, isolated Pulumi module, ownership
-labels and native composition tests. Host storage and API runtime remain
-parent-owned; the optional reusable component supplies email, signing and cleanup
-workers. A public helper deploys the application-owned acceptance adapter.
+labels and native composition tests. The [complete API](design/aws/complete-api.md) provides
+all seven functions and optional protected host storage.
 
 ## Isolated test host
 
@@ -121,7 +120,7 @@ loading proof secrets.
 ## Reusable runtime extraction
 
 The demo now consumes public AWS adapters, the `worker` package and
-`infrastructure.NewRuntime`. The three feature workers and four host operations
+`infrastructure.NewCompleteAPI`. The seven operations
 run as separate Lambdas with distinct roles, logs and fixed handlers. The API
 roles have no SES, KMS or scan grants; status has no write or secret access.
 Existing API and worker compute is adopted as start and email, while managed

@@ -34,8 +34,14 @@ func TestEveryLambdaHasOneResponsibility(t *testing.T) {
 			t.Fatalf("shared execution role for %s", task)
 		}
 		roles[role] = true
-		featureOwned := task == "email" || task == "signing" || task == "cleanup"
-		if featureOwned != strings.HasSuffix(r.RegisterRPC.GetParent(), "::verification.runtime") {
+		runtimeWorker := task == "email" || task == "signing" || task == "cleanup"
+		parent := "verification.api"
+		if runtimeWorker {
+			parent = "verification.runtime"
+		} else if task == "acceptance" {
+			parent = "verification.acceptance"
+		}
+		if !strings.HasSuffix(r.RegisterRPC.GetParent(), "::"+parent) {
 			t.Fatalf("incorrect owner for %s", task)
 		}
 		_, secret := vars["SECRET_ARN"]
@@ -43,7 +49,7 @@ func TestEveryLambdaHasOneResponsibility(t *testing.T) {
 			t.Fatalf("incorrect secret access configuration for %s", task)
 		}
 		_, hostTable := vars["HOST_TABLE"]
-		if hostTable == featureOwned {
+		if hostTable == runtimeWorker {
 			t.Fatalf("host storage crossed feature boundary for %s", task)
 		}
 	}

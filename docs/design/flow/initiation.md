@@ -4,7 +4,7 @@
 
 [Host.Prepare and Host.Dispatch](../../../core.go) authorize the first
 `Service.Start` call. The following names describe the logical contract.
-The [test host](../../../internal/testhost/app.go) accepts `operation`, `email`,
+The [test host](../../../verificationapi/app.go) accepts `operation`, `email`,
 `challenge` and `authorized_at`. It generates the nonce and chooses the
 audience. Its client receives the operation and state, never the verifier's
 transaction or proof payload.

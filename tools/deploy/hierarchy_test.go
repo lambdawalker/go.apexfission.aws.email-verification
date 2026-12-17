@@ -17,16 +17,22 @@ func TestModuleAncestorSurvivesPreviewStateAndHTML(t *testing.T) {
 	const moduleType = "apexfission:email-verification:Feature"
 	const backendType = "apexfission:email-verification:StorageAndSigner"
 	const runtimeType = "apexfission:email-verification:Runtime"
+	const apiType = "apexfission:email-verification:API"
+	const acceptType = "apexfission:email-verification:Acceptance"
 	const hostType = "apexfission:email-verification:TestHost"
 	module := scope + moduleType + "::email-verification"
 	backend := scope + moduleType + "$" + backendType + "::verification.backend"
 	oldBackend := scope + backendType + "::verification.backend"
 	runtime := scope + moduleType + "$" + runtimeType + "::verification.runtime"
+	api := scope + moduleType + "$" + apiType + "::verification.api"
+	acceptance := scope + moduleType + "$" + acceptType + "::verification.acceptance"
 	host := scope + hostType + "::testhost.app"
 	// Child-first order also checks that hierarchy does not depend on event order.
 	resources := []map[string]any{
 		{"urn": backend, "type": backendType, "custom": false, "parent": module},
 		{"urn": runtime, "type": runtimeType, "custom": false, "parent": module},
+		{"urn": api, "type": apiType, "custom": false, "parent": module},
+		{"urn": acceptance, "type": acceptType, "custom": false, "parent": module},
 		{"urn": host, "type": hostType, "custom": false},
 		{"urn": module, "type": moduleType, "custom": false},
 	}
@@ -62,7 +68,7 @@ func TestModuleAncestorSurvivesPreviewStateAndHTML(t *testing.T) {
 			if !a.Component {
 				t.Fatalf("lost component marker for %s", a.Name)
 			}
-			if (a.Key == backend || a.Key == runtime) && a.Parent != module {
+			if (a.Key == backend || a.Key == runtime || a.Key == api || a.Key == acceptance) && a.Parent != module {
 				t.Fatalf("lost common ancestor for %s", a.Name)
 			}
 			if (a.Key == host || a.Key == module) && a.Parent != "" {
@@ -70,7 +76,7 @@ func TestModuleAncestorSurvivesPreviewStateAndHTML(t *testing.T) {
 			}
 			found[a.Key] = true
 		}
-		if len(found) != 4 {
+		if len(found) != 6 {
 			t.Fatalf("incomplete hierarchy: %v", found)
 		}
 		var html bytes.Buffer
@@ -105,7 +111,7 @@ func TestModuleAncestorSurvivesPreviewStateAndHTML(t *testing.T) {
 			}
 			stack = append(stack, key)
 		}
-		if len(stack) != 0 || len(parents) != 4 || parents[backend] != module || parents[runtime] != module || parents[host] != "" || parents[module] != "" {
+		if len(stack) != 0 || len(parents) != 6 || parents[api] != module || parents[acceptance] != module || parents[backend] != module || parents[runtime] != module || parents[host] != "" || parents[module] != "" {
 			t.Fatalf("HTML report lost module hierarchy: %v", parents)
 		}
 	}

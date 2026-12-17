@@ -1,4 +1,4 @@
-package testhost
+package verificationapi
 
 import (
 	"context"
@@ -20,7 +20,7 @@ func TestMobileRouteAndUserIsolation(t *testing.T) {
 		t.Fatal("unexpected invocation")
 		return Output{}, nil
 	}
-	if response := Mobile(t.Context(), request, fail); response.StatusCode != 401 {
+	if response := mobile(t.Context(), request, "/v1/verification", nil, fail); response.StatusCode != 401 {
 		t.Fatalf("anonymous request status = %d", response.StatusCode)
 	}
 	request.RequestContext.Authorizer = &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
@@ -28,7 +28,7 @@ func TestMobileRouteAndUserIsolation(t *testing.T) {
 			Claims: map[string]string{"sub": "operator-a", "token_use": "id"},
 		},
 	}
-	if response := Mobile(t.Context(), request, fail); response.StatusCode != 401 {
+	if response := mobile(t.Context(), request, "/v1/verification", nil, fail); response.StatusCode != 401 {
 		t.Fatalf("ID token request status = %d", response.StatusCode)
 	}
 	claims := request.RequestContext.Authorizer.JWT.Claims
@@ -36,7 +36,7 @@ func TestMobileRouteAndUserIsolation(t *testing.T) {
 	var internalOperations []string
 	for _, subject := range []string{"operator-a", "operator-a", "operator-b"} {
 		claims["sub"] = subject
-		response := Mobile(t.Context(), request, func(_ context.Context, in Input) (Output, error) {
+		response := mobile(t.Context(), request, "/v1/verification", nil, func(_ context.Context, in Input) (Output, error) {
 			if in.Action != "status" || in.Operation == operation || !validID(in.Operation) {
 				t.Fatalf("unexpected dispatch: %+v", in)
 			}
@@ -53,11 +53,11 @@ func TestMobileRouteAndUserIsolation(t *testing.T) {
 		t.Fatal("expected stable, distinct operation IDs per user")
 	}
 	request.Body = strings.Repeat("x", 8193)
-	if got := Mobile(t.Context(), request, fail).StatusCode; got != 400 {
+	if got := mobile(t.Context(), request, "/v1/verification", nil, fail).StatusCode; got != 400 {
 		t.Fatalf("large request status = %d", got)
 	}
 	request.RouteKey = "POST /v1/verification/tick"
-	if got := Mobile(t.Context(), request, fail).StatusCode; got != 404 {
+	if got := mobile(t.Context(), request, "/v1/verification", nil, fail).StatusCode; got != 404 {
 		t.Fatalf("worker route status = %d", got)
 	}
 }
@@ -83,7 +83,7 @@ func TestMobileVerificationAgainstTestHost(t *testing.T) {
 			t.Fatal(err)
 		}
 		event.RouteKey, event.Body = "POST /v1/verification/"+action, string(body)
-		got := Mobile(t.Context(), event, func(ctx context.Context, input Input) (Output, error) {
+		got := mobile(t.Context(), event, "/v1/verification", nil, func(ctx context.Context, input Input) (Output, error) {
 			f.input.Operation = input.Operation
 			return f.app.Handle(ctx, input)
 		})

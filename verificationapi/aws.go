@@ -1,4 +1,4 @@
-package testhost
+package verificationapi
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/worker"
 )
 
-func FromEnvironment(ctx context.Context, action string) (*App, error) {
+func fromEnvironment(ctx context.Context, action string) (*application, error) {
 	if action != "start" && action != "confirm" && action != "status" {
 		return nil, v.ErrInvalid
 	}
@@ -39,7 +39,7 @@ func FromEnvironment(ctx context.Context, action string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	app := &App{Host: host, Store: hostStore, Policy: policy, HostID: hostID, Now: time.Now}
+	app := &application{Host: host, Store: hostStore, Policy: policy, HostID: hostID, Now: time.Now}
 	if action == "status" {
 		app.Reader, err = v.NewProcessor(store.Store{Client: client, Table: table}, policy, time.Now)
 		return app, err
@@ -55,9 +55,7 @@ func FromEnvironment(ctx context.Context, action string) (*App, error) {
 	return app, nil
 }
 
-// Acceptance belongs to the host application: it selects the host store and
-// trusted signing key, then supplies its acceptance adapter to the public runner.
-func AcceptanceFromEnvironment(ctx context.Context) (*worker.Worker, error) {
+func acceptanceFromEnvironment(ctx context.Context, onVerified v.VerifiedHandler) (*worker.Worker, error) {
 	s, err := awsruntime.WorkerSettingsFromEnvironment(worker.Acceptance, os.Getenv)
 	if err != nil {
 		return nil, err
@@ -74,6 +72,7 @@ func AcceptanceFromEnvironment(ctx context.Context) (*worker.Worker, error) {
 	if err != nil {
 		return nil, err
 	}
+	host = host.WithVerifiedHandler(onVerified)
 	s.Acceptance = func(processor *v.Processor) worker.Delivery {
 		return worker.InProcess(processor, host, s.Issuer, func(ctx context.Context) (v.Trust, error) {
 			return kmstrust.Load(ctx, kms.NewFromConfig(cfg), s.KeyARN, s.Issuer, s.Policy)

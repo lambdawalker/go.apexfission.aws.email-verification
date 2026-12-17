@@ -10,12 +10,10 @@ runtime does not import Pulumi. This is a foundation, not a complete AWS service
 The isolated test-host Pulumi entry point also uses `composer.Application`.
 It registers the verifier and the test host as features, binds their
 verification contract with `Application.Inject`, and deploys the plan through
-the Composer Pulumi adapter. The test-host package owns the Pulumi component
-factory that builds separate start/confirm/status Lambdas and the mobile API. It consumes
-the public `infrastructure.NewRuntime` component for verification secrets, SES
-and separate email/signing/cleanup workers. `NewAcceptance` deploys the host's
-acceptance adapter under its own parent. Composer's `deploycli` module provides
-the shared deployment wizard.
+the Composer Pulumi adapter. The demo supplies a shared HTTP API and JWT
+authorizer to [NewCompleteAPI](complete-api.md). The feature provisions the
+verification routes, IAM policies and seven Lambdas. Composer provides the
+shared deployment wizard.
 
 ## Ownership and contract
 
@@ -23,9 +21,9 @@ the shared deployment wizard.
 | --- | --- | --- |
 | Verifier DynamoDB table | Verification feature | On-demand storage with string `pk`, encryption and point-in-time recovery for versioned transactions and durable work. TTL is deliberately absent until safe cleanup is implemented. |
 | ES256 KMS key | Verification feature | P-256 asymmetric signing key. Outputs include its immutable ARN and key ID; rotation/publication remain separate implementation work. |
-| Host table | Parent application | Separate storage for dispatch, acceptance, status credentials, trust checkpoints and business work. This feature never creates or deletes the host's table. |
+| Host table | Parent application | Separate storage for dispatch, acceptance, status credentials, trust checkpoints and business work. Use an existing dedicated table or let the complete API provision a protected one. |
 | Optional runtime | Verification feature | `NewRuntime` provisions Email, Signing and Cleanup with scoped IAM, secrets and an SES sender unless supplied. |
-| Host integration | Parent application | Supplies routes, authentication, host storage and the acceptance adapter. See the [AWS diagrams](topology.md#aws-test-host). |
+| Host integration | Parent application | Chooses authentication, storage and business policy. See the [AWS diagrams](topology.md#aws-test-host). |
 | Effective timing policy | Parent application | Validated at declaration, before Pulumi registration and by runtime constructors. The configuration inventory can describe delivery through `EMAIL_VERIFICATION_POLICY`. |
 
 `feature.Declare(instanceID, policy)` offers
@@ -109,7 +107,7 @@ and host business integration remain explicit production work.
 
 ## Optional runtime composition
 
-The storage/signing contract above remains compatible. Add `NewRuntime` for
+For all seven functions use [NewCompleteAPI](complete-api.md). For custom API handlers, use the lower-level constructors below. Add `NewRuntime` for
 reusable email/signing/cleanup provisioning. Use `NewAcceptance` under the host
 parent for its acceptance adapter, and `Runtime.GrantAPI` with an explicit action
 for each dedicated API function.

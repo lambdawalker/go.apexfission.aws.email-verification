@@ -19,15 +19,17 @@ The source remains visible in the repository.
 | Separate host DynamoDB table | Stores fixed requests, preparation markers, dispatch and acceptance state. Never shares the real application's records. |
 | Start, confirm and status Lambdas | Three fixed API operations, each with its own IAM role and log group. The same authenticated URLs and request formats are retained. |
 | Email, signing and cleanup Lambdas | Three reusable feature workers, each scheduled independently with only its task's permissions. |
-| Acceptance Lambda | Host-owned adapter verifies and accepts signed results, then acknowledges them. It has its own schedule and host storage access. |
+| Acceptance Lambda | Feature worker verifies and accepts signed results, then acknowledges them. It has its own schedule and host storage access. |
 | Mobile demo API | The deployment wizard configures a Regional API Gateway, validated ACM certificate, and public DNS for the selected environment. A dedicated Cognito user pool authenticates invited testers. |
 | SES sender identity | IAM limits sending to the configured sender identity. The request supplies the destination for the six-digit code. |
 | Secrets Manager secret | Two independently generated 32-byte keys for proof HMAC and recoverable email encryption. Pulumi protects secret state; Lambda gets only the secret ARN in its environment. |
 | Four EventBridge rules | Each runs one background responsibility every minute, with its own durable scan cursor. |
-| Separate IAM roles and CloudWatch logs | Status is read-only. Only signing gets KMS Sign; only email gets SES. Host storage belongs to application functions. Errors are sanitized and no proofs, assertions, secret A or request bodies are logged. |
+| Separate IAM roles and CloudWatch logs | Status is read-only. Only signing gets KMS Sign; only email gets SES. Start and Acceptance can write host records. Confirm and Status only read them. Errors are sanitized and no proofs, assertions, secret A or request bodies are logged. |
 
 The reusable feature's three workers live under `email-verification` →
-`verification.runtime`. The application's four functions live under `testhost.app`.
+`verification.runtime`. Start, Confirm and Status live under `verification.api`.
+Acceptance lives under `verification.acceptance`. The demo supplies
+[application policy](../../../internal/testhost/policy.go) to the [complete API](complete-api.md).
 See the [responsibility and permission table](reusable-feature.md#ownership-and-permissions).
 
 The host ID and audience are `<Pulumi project>-<stack>`. The issuer is
