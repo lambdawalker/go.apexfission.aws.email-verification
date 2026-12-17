@@ -154,9 +154,18 @@ public packages and verifies that demo internal imports remain forbidden.
 For the seven-function demo, the complete API preserves the existing logical
 names, invocation grants, exported outputs and request keys. The 24 API resources
 and nine Acceptance resources carry aliases for their former `testhost.app`
-parent. Existing stacks keep their host table under that parent. Review a fresh
-preview before applying. Investigate unexpected replacements, particularly
-storage, secret and KMS changes. The aliases have been tested with Pulumi mocks.
+parent. Existing stacks keep their host table under that parent. The aliases have been tested with Pulumi mocks.
+Before applying an upgrade to an existing environment, review a fresh preview.
+
+1. Find the new [API and Acceptance groups](topology.md#pulumi-ownership)
+   under `email-verification`. Existing `testhost-app-*` Lambda names are
+   intentional. Use the parent to identify ownership.
+2. Check that the routes and functions are adopted without delete/create
+   pairs. Stop and investigate unexpected replacements, especially either
+   DynamoDB table, the Secrets Manager secret or the KMS key.
+3. After deployment, use the [operator client](test-host.md#run-an-email-verification)
+   or the authenticated mobile demo to start, confirm and poll a new operation.
+   Check both `accepted` and the verifier state.
 
 ### Earlier combined API and worker stacks
 

@@ -55,6 +55,8 @@ and [external consumer check](../../../scripts/testhost-import-test.sh).
 Use the verifier backend outputs from [Composer integration](composer-integration.md).
 Call the [complete constructor](../../../infrastructure/complete.go) in the
 verification ownership scope with the same feature group as the backend.
+It calls `NewRuntime` and `NewAcceptance` internally. Skip separate calls to
+those constructors for this instance. See the [demo resource groups](topology.md#pulumi-ownership).
 
 ```go
 complete, err := infrastructure.NewCompleteAPI(ctx, "verification",
@@ -78,7 +80,8 @@ ctx.Export("verificationStart", complete.Start.Function.Name)
 The gateway, stage, authorizer, identity provider and DNS stay with the
 application. The feature attaches three JWT-protected POST routes under the
 prefix, each with an integration and a stage- and route-scoped invocation grant.
-Omit Gateway only for a trusted direct invocation integration.
+Omitting `Gateway` skips route creation. For direct IAM calls, also enable
+`Hooks.AllowDirect` and authorize direct requests explicitly in `Hooks.Authorize`.
 The [request fields](test-host.md#connect-an-android-demo) are unchanged.
 
 Set `HostTable` to a dedicated DynamoDB table with string partition key `pk`

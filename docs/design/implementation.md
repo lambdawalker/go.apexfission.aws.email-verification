@@ -17,7 +17,8 @@ separate design option.
 | Confirm once | [Conditional transition](flow/confirmation.md) | One write clears proof material and records the verification time and pending signing work. |
 | Preserve evidence | [Issue and Deliver](../../worker.go) | The first signing reservation fixes the claims. Delivery retries reuse the selected signed bytes. |
 | Accept once | [Host.Accept](../../assertion.go) | The operation stores the assertion and `WorkPending` together. An identical delivery can recover acknowledgment. |
-| Report progress | [Demo API](../../verificationapi/app.go) | Status reads both tables. A host acceptance can precede the verifier's acknowledgment. |
+| Deliver accepted evidence | [Service.Deliver](../../worker.go) | Run the optional verified handler while work is pending, clear the marker on success, then acknowledge. Without a handler the marker stays set. |
+| Report progress | [Complete API](../../verificationapi/app.go) | Status reads both tables. A host acceptance can precede the verifier's acknowledgment. |
 
 ## Required timing validation
 

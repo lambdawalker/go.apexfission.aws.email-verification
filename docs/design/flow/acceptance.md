@@ -28,16 +28,20 @@ Operation names can remain private to the host through the nonce mapping.
 flowchart TD
     Result["Trusted delivery"] --> State{"Already accepted?"}
     State -->|Yes| Same{"Exact stored assertion?"}
-    Same -->|Yes| Prior["Historical acknowledgment"]
+    Same -->|Yes| Prior["Reuse stored acceptance and work state"]
     Same -->|No| Reject["Reject"]
     State -->|No| Valid{"Pending, bound, trusted and fresh?"}
     Valid -->|No| Reject
     Valid -->|Yes| Commit["Atomically accept and record durable work"]
 
-    Commit -.-> Work["Execute host action idempotently"]
-    Work --> Done["Record outcome"]
-    Work -->|Transient failure| Retry["Retry same operation"]
-    Retry --> Work
+    Commit --> Delivery["Resume delivery"]
+    Prior --> Delivery
+    Delivery --> Pending{"Handler configured and work pending?"}
+    Pending -->|No| Ack["Acknowledge delivery"]
+    Pending -->|Yes| Work["Run idempotent application callback"]
+    Work -->|Success| Clear["Conditionally clear work marker"]
+    Clear --> Ack
+    Work -->|Error| Retry["Retry within delivery budget"]
 ```
 
 A signature prevents tampering; it does not prevent replay or a thief submitting
@@ -51,7 +55,8 @@ After [confirmation](confirmation.md), the signing worker fixes the assertion
 ID and timestamps before calling KMS. [Delivery retries](result-delivery.md)
 reuse the stored assertion. If the host committed acceptance before a crash,
 an exact duplicate can recover acknowledgment even after expiry. The demo
-stops at the durable work marker. Executing the business action and recording
-its outcome are responsibilities of the embedding application.
+leaves the marker set. An embedding application can supply an
+[OnVerified callback](result-delivery.md#normal-delivery-and-lost-acknowledgment)
+to perform idempotent work before acknowledgment.
 
 See the [assertion schema](assertions.md) for field types and acceptance windows.

@@ -4,8 +4,8 @@
 
 The [acceptance worker](../../../worker/worker.go) uses the trusted in-process
 path. [Deliver](../../../worker.go) reserves a delivery attempt, calls
-[Host.Accept](../../../assertion.go), then records acknowledgment in the verifier
-table. A remote delivery protocol and automatic reconciliation are deferred.
+[Host.Accept](../../../assertion.go), runs any pending verified callback and
+records acknowledgment in the verifier table. A remote delivery protocol and automatic reconciliation are deferred.
 
 ## Durable result and delivery routes
 
@@ -32,43 +32,54 @@ and all applicable deadlines. Atomically consume the matching pending operation
 and persist acceptance plus durable follow-up work. Acknowledge only after that
 commit succeeds. Receipt of a message alone is not acceptance.
 
-The acknowledgment identifies the accepted assertion and transaction in the
-correct issuer/host scope. In process, a nil error from `Host.Accept` authorizes
-`Acknowledge` for the stored assertion ID.
-It confirms durable acceptance, not successful completion of account creation,
-session issuance or any other host action. Follow-up work executes idempotently
-and records its outcome separately.
+In the [Complete API](../aws/complete-api.md), `Hooks.OnVerified` supplies
+application code to the Acceptance Lambda. Library callers can use
+`Host.WithVerifiedHandler` and pass the returned host to `Service.Deliver`.
+Calling `Host.Accept` alone only records acceptance and the work marker.
 
 ## Normal delivery and lost acknowledgment
 
 ```mermaid
 sequenceDiagram
-    participant V as Verifier delivery
-    participant R as Verifier result store
-    participant H as Host acceptance
-    participant D as Host durable storage
-    participant W as Host work
-    V->>R: Load persisted assertion and pending delivery
-    R-->>V: Original signed assertion
-    V->>H: Deliver through trusted route
-    H->>H: Authenticate caller and validate assertion
-    H->>D: Atomically accept operation and record follow-up work
-    D-->>H: Committed
-    H--xV: Acceptance acknowledgment lost
-    W->>D: Resume committed work
-    W->>W: Execute host action idempotently
-    W->>D: Record outcome
-    V->>H: Retry identical assertion
-    H->>H: Authenticate caller and match exact accepted result
-    H->>D: Read existing acceptance
-    D-->>H: Prior acceptance record
-    H-->>V: Return recorded acknowledgment
-    V->>R: Persist acknowledgment and stop delivery retries
+    participant W as Acceptance Lambda
+    participant V as DynamoDB transactions
+    participant H as DynamoDB host records
+    participant A as Application callback
+    W->>V: Reserve attempt for stored assertion
+    W->>H: Commit first acceptance and WorkPending together
+    alt OnVerified configured
+        W->>H: Check accepted ID and pending marker
+        W->>A: Pass verified result keyed by assertion ID
+        A-->>W: Success
+        W->>H: Conditionally clear WorkPending
+    else Demo
+        Note over W,H: Keep WorkPending set
+    end
+    W->>V: Record acknowledgment
+    opt Acknowledgment write did not commit
+        W->>V: Reserve next eligible attempt
+        W->>H: Match the exact accepted assertion
+        Note over W,H: Skip completed work or absent callback
+        W->>V: Retry acknowledgment
+    end
 ```
 
-Work may execute before or after the acknowledgment; the ordering requirement
-is that acceptance and durable work are committed before either acknowledgment
-or external effects. This is not a distributed exactly-once execution guarantee.
+The callback receives the stored host, operation, email, transaction ID and
+assertion ID. For mobile calls, the operation is scoped to the authenticated
+subject. Deduplicate business effects by `AssertionID`. Two workers can read
+the same pending marker, or a worker can crash after an external write but
+before clearing the marker.
+
+| Failure point | What the next eligible delivery does |
+| --- | --- |
+| Before acceptance commits | Validate the original assertion against current trust and deadlines. |
+| Callback returns an error | Match the accepted assertion and retry pending work. |
+| Callback succeeds but the marker write fails | Reread the marker. If still pending, the callback can run again. |
+| Marker cleared but acknowledgment missing | Skip the callback and retry acknowledgment. |
+
+The [demo policy](../../../internal/testhost/policy.go) installs no callback.
+Acknowledgment there confirms durable acceptance. It leaves `WorkPending`
+set and creates no account.
 
 ## Duplicate delivery and expiration
 
@@ -88,7 +99,7 @@ flowchart TD
     D["Delivery attempt"] --> A{"Caller and route authorized?"}
     A -->|No| R["Reject"]
     A -->|Yes| P{"Matching durable acceptance exists?"}
-    P -->|Yes| K["Return historical acknowledgment; no new work"]
+    P -->|Yes| K["Continue delivery with stored work state"]
     P -->|Conflicting identity| R
     P -->|No| V{"Assertion and pending operation valid now?"}
     V -->|Yes| C["Atomically accept and record work"]
@@ -105,9 +116,13 @@ must never be reported as successful acceptance.
 
 In the demo, binding and KMS trust loading precede reservation. Failures there
 can recur on later ticks without consuming a delivery attempt. After reservation,
-a failed acceptance leaves the result ready for another eligible tick. There is
-no separate permanent-rejection state. Status reports `unresolved_delivery` at
-the delivery limit. The production policy below requires error classification.
+an acceptance, callback or acknowledgment failure can consume the attempt.
+If the result remains ready at the attempt limit, Status reports
+`unresolved_delivery` even if the host has accepted it. Reconcile the stored
+acceptance, work marker and application effects before retrying business work.
+There is no automatic reconciliation or separate permanent-rejection state.
+
+### Production recovery policy
 
 Temporary transport, trust-source or storage failures should use bounded retries with
 backoff. Retry scheduling survives process restarts. Invalid assertions and

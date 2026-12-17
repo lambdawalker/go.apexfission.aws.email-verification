@@ -64,7 +64,10 @@ provides verifier storage and signing resources, plus an optional reusable AWS
 runtime for secrets and separate email delivery, signing and cleanup Lambdas.
 The [complete API](docs/design/aws/complete-api.md) adds Start, Confirm, Status
 and Acceptance, including authenticated routes on an existing HTTP API.
-The demo consumes this public API with its own application policy.
+The demo supplies the gateway, identity provider, host records and authorization
+policy. See the [Pulumi groups](docs/design/aws/topology.md#pulumi-ownership)
+to locate each resource and [callback recovery](docs/design/flow/result-delivery.md#normal-delivery-and-lost-acknowledgment)
+to connect an application action to successful verification.
 
 The pipeline runs tests, race detection, vet and default configuration validation.
 Host deployments must use the gate and the same constructor/startup validation.
