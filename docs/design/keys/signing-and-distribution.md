@@ -2,6 +2,10 @@
 
 [Design overview](../../verification-only-plan.md)
 
+The demo implements ES256 with [KMS signing](../../../adapters/kmssigner) and
+[direct public-key retrieval](../../../adapters/kmstrust). Published key sets,
+S3 status documents and HTTPS distribution are production design options.
+
 ### Selected signing algorithm: ES256
 
 Decision: use ES256 (ECDSA with NIST P-256 and SHA-256) for the first version.
@@ -100,7 +104,6 @@ Consumers must configure the trusted issuer and key source independently.
 An incoming assertion may select a known key with `kid`; it must not introduce
 a trusted key or arbitrary key-fetch URL. Protect publication permissions and use
 HTTPS for the endpoint. Apply the cache policy below.
-
 
 ## Design diagram
 

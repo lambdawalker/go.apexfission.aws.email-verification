@@ -4,7 +4,9 @@
 
 ## Signup security, mailbox compromise, and standards
 
-These are planned requirements and design rationale, not implemented guarantees.
+The [core](../../core.go) enforces proof binding and [host acceptance](../../assertion.go)
+checks the signed result. The demo authenticates testers and stops at acceptance.
+Signup, device enrollment and production controls below remain host responsibilities.
 This section supersedes the earlier discussion of an independent B+C fallback.
 
 ### Security decisions and limits
@@ -75,7 +77,6 @@ inspiration does not imply protocol interoperability or whole-system conformance
 
 References reviewed for this design on 2026-11-16. No NIST assurance level, MFA,
 phishing-resistance guarantee, or standards certification is claimed.
-
 
 ## Design diagram
 

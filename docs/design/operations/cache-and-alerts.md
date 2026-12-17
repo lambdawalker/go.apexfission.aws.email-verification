@@ -2,6 +2,10 @@
 
 [Design overview](../../verification-only-plan.md)
 
+This is the production operations plan. The demo has per-function CloudWatch
+logs and loads trust directly from KMS on delivery. It does not deploy an
+alerting system or a key refresh service.
+
 ### Cache refresh and outage policy
 
 Decision: apply the same deployment-configurable trust-information policy to
@@ -9,9 +13,9 @@ direct AWS and HTTPS JWKS consumers.
 
 | Configuration | Default | Meaning |
 | --- | --- | --- |
-| `trusted_keys_refresh_after_seconds` | 300 | Refresh on the next validation request once information is five minutes old. |
-| `trusted_keys_max_age_seconds` | 900 | Hard maximum age since the last successful authoritative refresh, including outages; not an additional grace period. |
-| `trusted_keys_refresh_cooldown_seconds` | 30 | Minimum interval between request-triggered refresh attempts per cache instance, including unknown-key attempts. |
+| `refresh_seconds` | 300 | Refresh on the next validation request once information is five minutes old. |
+| `max_cache_seconds` | 900 | Hard maximum age since the last successful authoritative refresh, including outages; not an additional grace period. |
+| `cooldown_seconds` | 30 | Minimum interval between request-triggered refresh attempts per cache instance, including unknown-key attempts. |
 
 Coalesce concurrent lookups and bound retries with backoff; concurrent Lambda
 environments have separate caches, so this is not a fleet-wide rate limit.
@@ -81,7 +85,6 @@ Monitoring references:
 [CloudWatch embedded metrics](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html),
 [CloudWatch alarms](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Alarms.html),
 [alarm notifications](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Notify_Users_Alarm_Changes.html).
-
 
 ## Design diagram
 

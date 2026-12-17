@@ -1,16 +1,10 @@
-# Plan: verification-only email module
+# Verification-only email module
 
-Status: target architecture from our design discussion. An initial executable core
-is available; see [implementation status](implementation-status.md) for what is
-implemented and what remains before production.
-The existing implementation in [go.apexfission.aws.verifyemail](https://github.com/lambdawalker/go.apexfission.aws.verifyemail) still checks Cognito eligibility, creates users,
-and requests sessions. This new repository will implement the verification-only boundary.
-
-The verifier will answer one question: **did someone demonstrate access to this
-email address for this particular request?** It will return a signed verification
-assertion. The host owns eligibility, accounts, Cognito, sessions, and the action
-authorized by that evidence. Cognito integration belongs outside this repository;
-its final repository location is still to be decided.
+Start with the [architecture and AWS diagrams](design/architecture.md#aws-test-host)
+or the [implementation status](implementation-status.md). The verifier signs
+evidence of access to a mailbox for a specific request. The host owns accounts,
+eligibility and sessions. The demo uses Cognito to authenticate testers and
+ends at host acceptance.
 
 ## Default deployment
 
@@ -43,22 +37,14 @@ result cleanup boundaries and adapter flexibility.
 | [Implementation decisions](design/implementation.md) | Core design |
 | [Security and acceptance scenarios](design/security.md) | Core design |
 
-## Next discussion
+## Deployment guides
 
-Authorized initiation and start idempotency are recorded in [Verification initiation](design/initiation.md).
-Confirmation and durable issuance are recorded in [Confirmation](design/confirmation.md).
-Trusted result delivery, acknowledgment and client completion ownership are recorded
-in [Result delivery](design/result-delivery.md). The default is in-process library integration. [Client status authorization](design/client-status.md) now records the read-only
-operation token and thirty-minute default. [Retry and retention](design/retry-retention-validation.md) now select five total
-attempts and forty-eight hours after resolution, gated by duplicate-prevention
-safety and executable configuration validation. Next: start-authorization validity
-and missing-record recovery, then remaining timing and wire-contract details. Service-to-service
-authentication details are deferred to the separate-deployment document.
-Host-owned durable rollback storage and atomic concurrent updates are decided;
-exact digest representation and retry bounds remain implementation details.
-Per-key and revocation fields are decided.
-The retrieval routes and freshness policy are decided. See [key lifecycle and revocation](design/keys/lifecycle-and-revocation.md)
-and [implementation decisions](design/implementation.md).
+- [Composer integration](design/composer-integration.md) and [reusable workers](design/reusable-feature.md)
+- [Deployment wizard](design/deployment-wizard.md) and [environment discovery](design/test-host-discovery.md)
+- [Test host and operator client](design/test-host.md)
+
+The archive, key publication, rotation and operational alert documents describe
+production plans. The demo loads one pinned KMS public key per delivery attempt.
 
 ## Separate drafts and references
 
@@ -209,6 +195,9 @@ preserve existing deep links.
 
 ## Design diagram
 
+This is the target production design. See the [AWS test host](design/architecture.md#aws-test-host)
+for current resources and request paths.
+
 ```mermaid
 flowchart TD
  V["Verifier: prove mailbox access"] --> A["Signed assertion"]
@@ -218,15 +207,3 @@ flowchart TD
  H --> O["Host operation acceptance"]
  O --> W["Host account or session action"]
 ```
-
-## Composer implementation
-
-The draft now includes [Composer integration](design/composer-integration.md):
-a versioned infrastructure contract, separate Pulumi module, deployment timing
-gate, host composition example and ownership diagrams. This provisions verifier
-storage/signing only; see the implementation status for remaining production work.
-
-## Isolated end-to-end testing
-
-See [the internal test host](design/test-host.md) for its separate AWS stack,
-private Go package boundary, test client and email-to-acceptance diagrams.

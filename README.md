@@ -3,10 +3,11 @@
 Go library for host-authorized email verification. The host owns eligibility,
 accounts, sessions and the action authorized by verification evidence.
 
-**Status: first executable core; not production-ready.** See
-[implementation status and decisions](docs/implementation-status.md) for boundaries
-and remaining AWS integration work. The [design overview](docs/verification-only-plan.md)
-remains the target specification, not a claim that every feature is implemented.
+The library and reusable AWS components ship with an isolated test host.
+See the [AWS architecture diagrams](docs/design/architecture.md#aws-test-host)
+for request routing and background processing. The [design overview](docs/verification-only-plan.md)
+and [implementation status](docs/implementation-status.md) distinguish working
+features from the remaining production requirements.
 
 ## Run
 

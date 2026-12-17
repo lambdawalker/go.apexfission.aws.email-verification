@@ -39,8 +39,9 @@ zone ID. Save and retry the shared index preview in the same deployment.
 A failed preview requires no teardown. On retry, Composer updates the saved
 `ic:domain` tag on its state bucket after verifying the bucket receipt and
 ownership tags. Keep the existing backend and deployment selected.
-   Deployment reports are self-contained HTML files with the multi-level
-   topology. Treat downloaded reports as private infrastructure inventories.
+
+Deployment reports are self-contained HTML files with the multi-level
+topology. Treat downloaded reports as private infrastructure inventories.
 
 Composer derives the slug from the deployment name. Each environment exports
 `deploymentIdentity` so a different project cannot silently adopt its stack.
@@ -68,14 +69,13 @@ checks the account and deployment and Composer verifies the remote index.
 ## Existing test stacks
 
 A new name creates a separate stack. To keep managing an existing `test-*`
-stack in its original checkout, run `python3 scripts/testhost_workspace.py legacy`
-(Windows `python scripts/testhost_workspace.py legacy`) before launching the wizard.
+stack in its original checkout, run `uv run scripts/testhost_workspace.py legacy` before launching the wizard.
 This rewrites the tracked `deploy.json` locally with the old inputs and discovery
 program. Keep that change local. Use a separate clean checkout for named
 deployments. No state, vault or DNS records are moved. For existing GitHub
 environments select **legacy** and retain the old domain and provider variables.
 
-The remaining instructions describe the legacy layout.
+Both layouts use the same launcher. Legacy settings apply only to `test-*` stacks.
 
 ## First run and reruns
 
@@ -97,12 +97,12 @@ wizard. To open the web interface directly, run `./deploy.sh --server` or
 and open **Topology** to see its AWS resources as 3D models. The ACM certificate
 for the Android demo endpoint appears as an engraved glass plaque with a sapphire-blue frame, TLS letters and ribbon.
 Open **Icon settings** (the gear in the Topology toolbar) and choose **TLS shield** beside the certificate to use its ruby shield. The table lists only artifacts in the current inventory with alternative 3D icons. Each row controls one artifact. Icon choices and the Arrows, Selection focus, Platform opacity and Icon glass transparency settings are saved for the project and restored when the wizard reopens.
-The API Gateway uses a forward-facing violet aperture. The custom domain (`testhost.app-demo-domain`) appears as a hanging amethyst sign engraved with `www`. Its API mapping (`testhost.app-demo-mapping`) uses a level three-port glass valve with a teal L-shaped passage. The `start`, `confirm`, and `status` routes use violet glass sextants with graphite nickel telescopes and index arms matching the domain sign. Their shared Lambda integration, `testhost.app-demo-invoke`, uses a rounded violet glass clevis and orange glass tongue joined by a graphite nickel pin.
-The default API stage uses a three-arm signpost with engraved dev, qa and prod signs. The Cognito Android app client uses an indigo plaque with a person silhouette and a gear. The EventBridge worker rule uses the forked bridge, and its target uses the raspberry mail slot with an amber envelope.
+The API Gateway uses a forward-facing violet aperture. The custom domain (`testhost.app-demo-domain`) appears as a hanging amethyst sign engraved with `www`. Its API mapping (`testhost.app-demo-mapping`) uses a level three-port glass valve with a teal L-shaped passage. The `start`, `confirm`, and `status` routes use violet glass sextants with graphite nickel telescopes and index arms matching the domain sign. Each route has its own Lambda integration, `testhost.app-demo-invoke-<action>`, which uses a rounded violet glass clevis and orange glass tongue joined by a graphite nickel pin.
+The default API stage uses a three-arm signpost with engraved dev, qa and prod signs. The Cognito Android app client uses an indigo plaque with a person silhouette and a gear. Each EventBridge worker rule uses the forked bridge, and its target uses the raspberry mail slot with an amber envelope.
 
-Both RandomBytes resources (`testhost.app-hmac` and `testhost.app-encryption`) use a tipped teal cup with three amber dice, including one inside the cup.
+Both RandomBytes resources (`verification.runtime-hmac` and `verification.runtime-encryption`) use a tipped teal cup with three amber dice, including one inside the cup.
 
-The Secrets Manager secret (`testhost.app-secrets`) appears as a ruby glass vault with an open door and a cyan cartridge. Its secret version (`testhost.app-secret-values`) appears as a scratched glass manuscript with translucent garnet edges, a woven teal tie and a ruby wax seal. The SES sender identity appears as an engraved glass certificate with a plum frame, envelope and ribbon. Each Lambda invocation permission uses the same engraved plaque with a mandarin-orange frame, λ and ribbon. The function itself uses the standalone orange λ.
+The Secrets Manager secret (`verification.runtime-secrets`) appears as a ruby glass vault with an open door and a cyan cartridge. Its secret version (`verification.runtime-secret-values`) appears as a scratched glass manuscript with translucent garnet edges, a woven teal tie and a ruby wax seal. The SES sender identity appears as an engraved glass certificate with a plum frame, envelope and ribbon. Each Lambda invocation permission uses the same engraved plaque with a mandarin-orange frame, λ and ribbon. The function itself uses the standalone orange λ.
 
 The IAM execution role has a ruby person silhouette, ACM certificate validation has emerald ACM lettering, and the API Gateway JWT authorizer has teal JWT lettering. All three share the engraved certificate shape and matching frame and ribbon.
 
@@ -123,7 +123,7 @@ use Tab and Enter to edit a field, or the numbered menu in a smaller terminal.
 Ctrl+Q exits a prompt or review. At a text prompt with a default, typing stops
 the 15-second countdown and Enter submits the current answer.
 
-Project and environment select the saved deployment scope. The wizard suggests
+In legacy mode, project and environment select the saved deployment scope. The wizard suggests
 `test-host` for a new setup and reuses the saved project name on later runs.
 Use dev, qa, or a custom test environment. The Pulumi project is `email-verification-testhost`,
 with stacks named `test-<environment>`. For first setup, enter an S3 state URL
@@ -131,7 +131,8 @@ or select `new` to create an encrypted, versioned bucket. Existing targets
 are checked against the signed-in account and verified S3 state.
 
 Nonsecret records live under `~/.infra-composer/<project>/environments/<environment>/`.
-Repository `.deploy/` holds identity/flag snapshots and an encrypted local vault.
+Legacy checkouts keep local settings and vault files in `.deploy/`. Named
+deployments keep their vault under `~/.infra-composer/`.
 In the browser, **Settings → Deployment folders** opens those locations for the
 selected environment, along with its reports, builds, and Pulumi project folders.
 The vault uses PBKDF2 and AES-GCM with random salt/nonce; its unlock password is
@@ -139,12 +140,13 @@ never saved. The Pulumi passphrase is passed through the process environment.
 Keep backups of the vault, unlock password, state URL and Pulumi passphrase.
 S3 encryption, Pulumi secret encryption and the local vault are distinct protections.
 
-The wizard remembers the sender per environment. Entering
+The wizard remembers the sender per environment. In a named deployment, entering
 `verify` in `dev` with base domain `demo.email-verification.apexfission.com` previews
 `verify@dev.demo.email-verification.apexfission.com`. The preview updates
 as you type. A saved mailbox name follows changes to the shared domain.
-A saved full address stays unchanged. The domain and provider flags below
-apply only to legacy deployments.
+A saved full address stays unchanged. In legacy mode the same local part resolves to
+`verify@dev.components.email-verification.apexfission.com` for ownership domain
+`apexfission.com`. The domain and provider flags below apply only to legacy deployments.
 
 | Prompt | Example | What to do |
 | --- | --- | --- |
@@ -215,7 +217,7 @@ that environment. The project-wide **Remove All Environments and Index**
 command is in the main menu.
 
 In the artifact tree and details, `email-verification` identifies the
-importable verifier's transaction table and signing key. `host-app` identifies
+verifier backend and runtime, including its three workers. `host-app` identifies
 the demo's infrastructure, including its API, Lambda, and deployment state bucket.
 Click an owner badge to filter both the artifact tree and proposed changes.
 The owner filters show artifact totals and the number of proposed operations.
@@ -320,7 +322,7 @@ with `dev` selected and `demo.email-verification.apexfission.com` as the base,
 both `dev.demo.email-verification.apexfission.com` and
 `demo.email-verification.apexfission.com` serve the API. The suggested sender
 becomes `verify@demo.email-verification.apexfission.com`. Explicit full
-addresses remain unchanged. The demo’s production restrictions still apply.
+addresses remain unchanged. Named test stacks reject `prod` and `production` even when selecting a primary.
 
 Confirm changes by typing the deployment name. Update `BENCH_DOMAIN_RECORD`
 for affected CI environments. Deploy the former primary first to release its
@@ -360,8 +362,9 @@ than deleting settings to bypass recovery checks. Rerun the same command after
 resolving the cause. To adopt a stack created with the older helper, use its exact
 S3 backend and environment; do not initialize a new backend over existing resources.
 
-Preview/deployment attempts produce safe JSON, Markdown and HTML reports under
-`.deploy/reports/`, including partial results. State inventory means recorded;
+Preview and deployment attempts produce JSON, Markdown and HTML reports,
+including partial results. Open **Settings → Deployment folders** for the
+selected scope. Legacy reports live under `.deploy/reports/`. State inventory means recorded;
 read-only refresh evidence has its own timestamp. Reports omit raw policies,
 environment maps, state payloads and credentials.
 
@@ -418,6 +421,8 @@ merely to verify this tooling. The existing test-host limitations around scan-ba
 scheduling, pinned-key trust and safe cleanup still apply.
 
 ## API and worker resources
+
+See [AWS request and worker diagrams](architecture.md#aws-test-host).
 
 The verification runtime group owns its secrets, sender and dedicated email,
 signing and cleanup Lambdas. The host retains dedicated start, confirm, status and

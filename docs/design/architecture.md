@@ -2,20 +2,16 @@
 
 [Design overview](../verification-only-plan.md)
 
+The verifier proves mailbox access for one host operation. The host decides
+who may start it and what to do with the signed evidence. The [AWS test host](#aws-test-host)
+stops at durable acceptance. A production application also owns eligibility,
+account creation and sessions.
+
 ## Default: imported library inside the host
 
-Decision: the host imports and runs the verifier library in its own process.
-Initiation and result handoff use trusted internal calls. Host code supplies the
-trusted caller/audience context; do not derive authorization from arbitrary
-client input. No additional service credential is needed for an in-process call.
-AWS resource access still requires the host runtime's configured permissions.
-
-Client-facing routes still enforce proof validation and operation authorization.
-For progress, use the host session where available; a short-lived, unguessable
-operation-scoped status token is selected for pre-account flows. See
-[Client status authorization](client-status.md) for its read-only scope,
-hash-only storage, thirty-minute default and loss handling. Detailed credential
-issuance and revocation mechanics remain to be specified.
+Host code imports the verifier. Trusted calls such as `Service.Start` and
+`Host.Accept` run inside the calling process. The boxes below describe roles.
+Different Lambda invocations can resume the same operation from durable records.
 
 ```mermaid
 flowchart TD
@@ -30,9 +26,82 @@ flowchart TD
     A --> T["Host trust-state store"]
 ```
 
-Library and host may live in different repositories while sharing this runtime.
-Independent services or Lambdas introduce a transport boundary even within one
-project. Elaborate that future variant in [Separate deployment](separate-deployment.md).
+An application can import the library from another repository. A remote
+verifier would require a separate [transport contract](separate-deployment.md).
+
+## AWS test host
+
+The [named deployment](deployment-wizard.md#named-deployments) has a shared
+discovery stack and one application stack per environment. The directory returns
+the API origin and Cognito settings. Verification traffic goes directly to that
+environment. The shared index never receives the address, code or assertion.
+
+### Request path
+
+```mermaid
+flowchart TD
+    Index["Shared index · GET /v1/environments"] -->|API and sign-in settings| App["Android demo"]
+    Pool["Cognito user pool and app client"] -->|Tester access token| App
+    App -->|HTTPS POST with bearer token| API["API Gateway HTTP API · JWT authorizer"]
+    API -->|start| Start["Start Lambda"]
+    API -->|confirm| Confirm["Confirm Lambda"]
+    API -->|status| Status["Status Lambda"]
+    Start -->|Write| H[("DynamoDB · host records")]
+    Start --> V[("DynamoDB · transactions")]
+    Confirm -->|Read| H
+    Confirm -->|Update| V
+    Status --> H
+    Status -->|Read| V
+```
+
+Route 53 or Cloudflare resolves the environment hostname. ACM supplies its
+regional certificate. The optional primary hostname maps to the same API stage.
+Start stores the encrypted mail job in the transactions table. Status reads both tables.
+Each route under `/v1/verification/` has its own Lambda integration and invoke
+permission. The [mobile adapter](../../internal/testhost/mobile.go) scopes the
+operation to the Cognito subject. The [operator client](test-host.md#run-an-email-verification)
+uses IAM to invoke functions directly in a separate operation namespace.
+
+### Background work
+
+```mermaid
+flowchart TD
+    Tx[("DynamoDB · transactions")]
+    subgraph workers["EventBridge · 1 min"]
+        Mail["Email Lambda"]
+        Sign["Signing Lambda"]
+        Accept["Acceptance Lambda"]
+        Clean["Cleanup Lambda"]
+    end
+    Tx <-->|Pending mail| Mail
+    Tx <-->|Confirmed| Sign
+    Tx <-->|Ready| Accept
+    Tx <-->|Spent proofs| Clean
+    Mail -->|Send code| SES["SES sender identity"]
+    Sign -->|Sign| KMS["KMS · P-256 key"]
+    Accept -->|Read public key| KMS
+    Accept -->|Commit acceptance| Host[("DynamoDB · host records")]
+
+    SES --> Inbox["Requested inbox"]
+```
+
+Each worker scans the **same verifier table** with its own durable cursor.
+The rules trigger independent ticks. No function invokes the next phase.
+A worker that ran too early can pick up the record on a later tick.
+
+| Pulumi group | Resources to inspect in the topology |
+| --- | --- |
+| `shared-index` (separate stack) | Composer's API Gateway, directory table and list, begin-change, publish and retire Lambdas. Only discovery is on the client path. |
+| `testhost.app` | Mobile API, Cognito, DNS and TLS, `testhost.app-records`, Start, Confirm, Status and Acceptance. |
+| `email-verification` → `verification.backend` | `verification.backend-transactions` and the asymmetric `verification.backend-signing` key. |
+| `email-verification` → `verification.runtime` | Email, Signing, Cleanup, the SES identity and a Secrets Manager secret containing separate HMAC and AES keys. Only Start, Confirm and Email can read that secret among the seven functions. |
+
+All seven environment functions use the same ZIP with a fixed mode, separate IAM roles and
+CloudWatch log groups. API logs have seven-day retention and scheduled task
+logs have fourteen days. The S3 state backend belongs to deployment tooling.
+See [permissions by function](reusable-feature.md#ownership-and-permissions),
+[stack composition](../../infrastructure/internal/teststack/stack.go),
+[runtime policies](../../infrastructure/runtime.go) and [schedules](../../infrastructure/tasks.go).
 
 ## Storage default
 
@@ -54,7 +123,7 @@ flowchart TD
     Verifier --> Mail["SES email delivery"]
     Verifier --> Signer["Assertion signer"]
     Signer --> Host
-    Host --> Identity["Cognito or another identity system"]
+    Host --> Identity["Host identity system"]
 ```
 
 The host imports and deploys the module. These boxes are responsibility boundaries,
@@ -63,57 +132,58 @@ directly; separate Lambdas require authenticated, encrypted communication.
 A signature does not make evidence independent of the host that controls the
 verifier code and signing permissions.
 
-| Responsibility | Existing verifyemail implementation | Planned owner |
-| --- | --- | --- |
-| Account eligibility lookup | Verifier's Cognito adapter | Host |
-| A/B/C verification, expiry, limits and resend | Verifier | Verifier |
-| Account creation and session issuance | Verifier's Cognito adapter | Host |
-| Signed verification result | Not implemented | Verifier |
-| Operation binding and single-use acceptance | New host contract needed | Host |
+In the demo, Cognito authenticates invited testers. The address they verify
+can differ from their login address. Each new operation can target a different
+inbox. Retrying an operation cannot redirect the original code.
 
 ## Proposed verification flow
+
+This sequence traces one successful demo request. The client keeps
+secret A locally until confirmation. The host looks up the internal transaction
+ID using the caller's operation ID.
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant H as Host
-    participant V as Verifier
+    participant H as Host API
+    participant V as Verifier library
+    participant W as Scheduled workers
     participant M as Mailbox
-    C->>C: Generate and retain secret A
-    C->>H: Email and SHA-256 challenge of A
-    H->>H: Check eligibility and create pending operation
-    H->>H: Generate random host nonce
-    H->>V: Authorized start: email, challenge, nonce, audience
-    V->>V: Create transaction ID and proofs B and C
-    V->>V: Store hashes, bindings, expiry and limits
-    V->>M: Send link B and six-digit code C
+    C->>C: Generate operation ID and secret A
+    C->>H: Start with email, challenge of A and authorized_at
+    H->>H: Bind request and nonce, prepare and dispatch once
+    H->>V: Start with authorized permit
+    V->>V: Commit transaction, proof hashes and encrypted mail
     V-->>H: Transaction ID
-    H-->>C: Verification pending
-    M-->>C: User opens link or enters code
-    C->>V: Confirm transaction with A+B or A+C (A required)
-    V->>V: Validate proofs and claim confirmation once
-    V-->>H: Signed result through trusted handoff
-    H->>H: Validate and accept matching operation once
-    H->>H: Perform account action and optional sign-in
-    H-->>C: Host-owned outcome
+    H->>H: Bind transaction to host operation
+    H-->>C: Pending
+    W->>M: Email worker sends code C through SES
+    M-->>C: Tester enters C
+    C->>H: Confirm with operation, A and C
+    H->>V: Check proofs and consume once
+    V-->>H: Confirmed
+    H-->>C: Confirmed, acceptance pending
+    W->>W: Signing stores the KMS-signed assertion
+    W->>W: Acceptance validates, commits host work and acknowledges
+    C->>H: Poll status for this operation
+    H-->>C: State and accepted flag
 ```
 
-The sequence is logical: exact public routes and result delivery remain to be
-specified. The verifier must accept host bindings only through an authorized
-start path, not trust arbitrary client-supplied audience or nonce values.
+**Confirmed** means the proofs passed. **Ready** means a signed result is
+stored. **Accepted** is a separate host flag. It can become true before the
+verifier records **acknowledged**. A lost response calls for a status check.
+See the [exact request fields](test-host.md#connect-an-android-demo).
 
-A stays on the initiating client until confirmation; the backend stores its
-challenge. The verifier generates B and C. Preserve the existing ten-minute
-proof lifetime, hashed B, keyed digest of C, retry budgets, cooldowns, conditional
-claims, and resend invalidation. A is mandatory: B+C must never complete verification.
-The email may be opened elsewhere, but completion requires the initiating app's A.
-If A is lost, restart verification rather than falling back to email-only completion.
+The library supports A with either link proof B or six-digit code C. The
+[default SES renderer](../../adapters/sesmailer/mailer.go) sends only C and
+the demo exposes only A+C. Proofs expire after ten minutes by default.
+Losing A requires starting over. There is no resend endpoint.
 
 ## Signed result and request binding
 
 The host generates a cryptographically random nonce (32 bytes) and
-stores its association with the expected email, intended operation, account or
-signup context, initiating session, and expiry. The verifier creates its own
+binds it to the email, operation, challenge, audience and deadlines. A signup
+host must also retain the original session and account context. The verifier creates its own
 transaction ID. Keep the two identifiers separate; neither is an authorization
 credential by itself.
 
@@ -133,13 +203,15 @@ Operation names can remain private to the host through the nonce mapping.
 
 ```mermaid
 flowchart TD
-    Result["Receive assertion"] --> Valid{"Signature and bindings valid?"}
-    Valid -->|No| Reject["Reject"]
-    Valid -->|Yes| State{"Pending operation state?"}
-    State -->|Expired or mismatched| Reject
-    State -->|Already accepted| Prior["Return recorded status"]
-    State -->|Pending| Commit["Atomically accept and record durable work"]
-    Commit --> Work["Execute host action idempotently"]
+    Result["Trusted delivery"] --> State{"Already accepted?"}
+    State -->|Yes| Same{"Exact stored assertion?"}
+    Same -->|Yes| Prior["Historical acknowledgment"]
+    Same -->|No| Reject["Reject"]
+    State -->|No| Valid{"Pending, bound, trusted and fresh?"}
+    Valid -->|No| Reject
+    Valid -->|Yes| Commit["Atomically accept and record durable work"]
+
+    Commit -.-> Work["Execute host action idempotently"]
     Work --> Done["Record outcome"]
     Work -->|Transient failure| Retry["Retry same operation"]
     Retry --> Work
@@ -152,13 +224,19 @@ Concurrent acceptance must have one winner. Atomically record acceptance and
 durable follow-up work, then make external actions retry-safe. Do not claim a
 distributed exactly-once guarantee.
 
-The verifier also needs recoverable result issuance/delivery after successful
-confirmation: retrying delivery must preserve the same verification identity,
-never perform a new verification or authorize another operation. See [confirmation](confirmation.md) and [result delivery](result-delivery.md)
-for the agreed durability and retry semantics; concrete mechanisms remain open.
-
+After [confirmation](confirmation.md), the signing worker fixes the assertion
+ID and timestamps before calling KMS. [Delivery retries](result-delivery.md)
+reuse the stored assertion. If the host committed acceptance before a crash,
+an exact duplicate can recover acknowledgment even after expiry. The demo
+stops at the durable work marker. Executing the business action and recording
+its outcome are responsibilities of the embedding application.
 
 ## Host validation and storage boundary
+
+The [demo acceptance adapter](../../internal/testhost/aws.go) loads the configured
+KMS key directly. The diagram below describes the **planned production trust
+distribution** for hosts that need published key history. The demo provisions
+neither a key archive nor a JWKS endpoint.
 
 ```mermaid
 flowchart TD
@@ -169,7 +247,7 @@ flowchart TD
  end
  subgraph Host["Host runtime"]
  V["Validation library"]
- I["TrustStateStore interface"]
+ I["CommitTrust via storage.Store"]
  D["DynamoDB adapter"]
  C["In-memory key and status cache"]
  V --> I

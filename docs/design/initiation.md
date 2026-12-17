@@ -2,13 +2,16 @@
 
 [Design overview](../verification-only-plan.md)
 
-Status: agreed initiation design; not implemented. Field names below are proposed
-wire names. [Confirmation and recoverable issuance](confirmation.md) are recorded
-separately; see [result delivery](result-delivery.md) for the agreed handoff rules.
+[Host.Prepare and Host.Dispatch](../../core.go) authorize the first
+`Service.Start` call. The following names describe the logical contract.
+The [test host](../../internal/testhost/app.go) accepts `operation`, `email`,
+`challenge` and `authorized_at`. It generates the nonce and chooses the
+audience. Its client receives the operation and state, never the verifier's
+transaction or proof payload.
 
 ## Authorized start
 
-Only an authorized host may call `StartVerification`. Authenticate the host and
+Only an authorized host may call `Service.Start`. Authenticate the host and
 verify its permission to use the requested audience before looking up or returning
 a transaction. For composed calls, trusted host code establishes the caller context;
 for separate services, require authenticated, encrypted communication. The exact
@@ -24,7 +27,7 @@ transport and authentication mechanism remain implementation decisions.
 
 The host owns eligibility and pending-operation context. The client retains A
 until confirmation. Verifier-generated email proofs B and C remain subject to the
-existing expiry, hashing, attempt limits and resend rules.
+expiry, hashing and attempt limits. Resend is future work.
 
 Before requesting email delivery, durably record the transaction, its request
 bindings, the idempotency mapping and pending delivery work without a gap that
@@ -51,9 +54,8 @@ Storage errors are not evidence of absence.
 
 The first dispatch must be distinguishable from later attempts by the trusted
 host creation protocol. Marking dispatch before the call does not mean the
-legitimate initial call is itself a retry. The exact conditional claim/fencing
-mechanism remains to be implemented and tested; clients cannot assert first-call
-status. A restarted worker with uncertain prior dispatch must not assume it is
+legitimate initial call is itself a retry. A conditional host write grants a one-use, process-local permit.
+After ambiguous dispatch the host uses `Lookup`. Clients cannot mint a permit. A restarted worker with uncertain prior dispatch must not assume it is
 the original first call.
 
 Before replacement, durably prevent the old host operation from authorizing
@@ -107,7 +109,7 @@ sequenceDiagram
 Email processing may finish before or after the start response. The sequence
 shows responsibility and durability, not a required worker topology.
 Distinguish queued work from provider-accepted sending. Neither means the recipient
-received or read the message. Exact delivery-state names remain to be specified.
+received or read the message. The transaction tracks `MailSent`, `MailAttempts` and `MailNext` separately from proof state.
 
 ## Retry and concurrency rules
 
@@ -118,7 +120,8 @@ request fields, including email, client challenge, nonce and audience.
   status and original expiration; create no additional email job.
 - Same key and different fields: return a conflict without modifying the original.
 - Concurrent starts: conditional persistence must select one transaction.
-- Expired transaction: return its expired state; never extend or restart it.
+- Expired transaction: use status to check expiry. Start may return the stored
+  `pending` state after the proof deadline. Never renew it.
   A new verification requires a new idempotency key and authorized initiation.
 - Resend: a separate operation with cooldowns, limits and invalidation of
   superseded email proofs. A start retry is not a resend request.
@@ -157,15 +160,10 @@ or extend proof expiry to handle that uncertainty.
 
 ## Remaining decisions
 
-- Exact request encodings, size limits, error codes and authentication transports.
-- Idempotency retention and cleanup rules, including how to prevent old retries
-  from creating new transactions after a mapping is removed.
-- Durable email-job payload protection and retry behavior: proof hashes alone
-  cannot reconstruct the original email secrets for a later send.
-- Exact delivery-state model and handling of provider uncertainty.
-- Finalize implementation details in the agreed [confirmation contract](confirmation.md).
-- Result delivery and authorized result retrieval, preserving the original
-  assertion identity, bindings, verification time and expiration.
+[SendMail](../../mail.go) recovers the original AES-GCM payload on retry.
+[Confirmation](confirmation.md) and [delivery](result-delivery.md) use
+conditional updates. Production deployments still need a reconciliation
+procedure for uncertain sends, safe record removal and a resend policy.
 
 ## Acceptance checks
 
