@@ -1,10 +1,12 @@
 # Deploy demo environment discovery
 
+[Design index](../README.md)
+
 Named deployments use the [required standard index](deployment-wizard.md#named-deployments).
 The wizard builds its four handlers, verifies the directory and publishes the
 API origin and public Cognito settings for each deployed environment.
 Use the URL returned by the shared index stack. The index serves connection
-metadata. The [mobile client](architecture.md#request-path) calls the selected
+metadata. The [mobile client](../aws/topology.md#request-path) calls the selected
 environment directly for verification. The manual instructions below apply
 only to legacy deployments.
 

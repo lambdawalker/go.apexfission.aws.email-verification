@@ -1,10 +1,10 @@
 # Verification initiation contract
 
-[Design overview](../verification-only-plan.md)
+[Design index](../README.md)
 
-[Host.Prepare and Host.Dispatch](../../core.go) authorize the first
+[Host.Prepare and Host.Dispatch](../../../core.go) authorize the first
 `Service.Start` call. The following names describe the logical contract.
-The [test host](../../internal/testhost/app.go) accepts `operation`, `email`,
+The [test host](../../../internal/testhost/app.go) accepts `operation`, `email`,
 `challenge` and `authorized_at`. It generates the nonce and chooses the
 audience. Its client receives the operation and state, never the verifier's
 transaction or proof payload.
@@ -160,7 +160,7 @@ or extend proof expiry to handle that uncertainty.
 
 ## Remaining decisions
 
-[SendMail](../../mail.go) recovers the original AES-GCM payload on retry.
+[SendMail](../../../mail.go) recovers the original AES-GCM payload on retry.
 [Confirmation](confirmation.md) and [delivery](result-delivery.md) use
 conditional updates. Production deployments still need a reconciliation
 procedure for uncertain sends, safe record removal and a resend policy.

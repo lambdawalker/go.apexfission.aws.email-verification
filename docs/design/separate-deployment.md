@@ -1,12 +1,12 @@
 # Separate host and verifier deployment — deferred design
 
-[Design overview](../verification-only-plan.md) · [Default architecture](architecture.md)
+[Design index](README.md) · [Default architecture](architecture.md)
 
 Status: future elaboration; not required for the default imported-library deployment.
 The host imports the verifier and calls it in-process by default. This document
 reserves the design space for independently running host and verifier services.
 
-The [AWS demo](architecture.md#aws-test-host) already runs multiple Lambdas.
+The [AWS demo](aws/topology.md#aws-test-host) already runs multiple Lambdas.
 They coordinate through DynamoDB. Start and acceptance each call library
 code locally. This page covers a future remote API between host and verifier.
 

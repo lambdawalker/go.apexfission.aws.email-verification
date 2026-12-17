@@ -1,6 +1,6 @@
 # Security and acceptance scenarios
 
-[Design overview](../verification-only-plan.md)
+[Design index](README.md)
 
 ## Signup security, mailbox compromise, and standards
 

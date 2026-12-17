@@ -4,8 +4,9 @@ Go library for host-authorized email verification. The host owns eligibility,
 accounts, sessions and the action authorized by verification evidence.
 
 The library and reusable AWS components ship with an isolated test host.
-See the [AWS architecture diagrams](docs/design/architecture.md#aws-test-host)
-for request routing and background processing. The [design overview](docs/verification-only-plan.md)
+Start with the [architecture](docs/design/architecture.md), explore the
+[AWS topology](docs/design/aws/topology.md) or trace a request through the
+[seven Lambdas](docs/design/aws/verification-sequence.md). The [design overview](docs/design/README.md)
 and [implementation status](docs/implementation-status.md) distinguish working
 features from the remaining production requirements.
 
@@ -69,17 +70,17 @@ Host deployments must use the gate and the same constructor/startup validation.
 
 ## Larger-project composition
 
-See [Composer integration](docs/design/composer-integration.md) for the versioned
+See [Composer integration](docs/design/aws/composer-integration.md) for the versioned
 feature contract, native Pulumi module, host ownership and diagrams.
 Run `go run ./examples/composed` for an offline composition plan.
 The optional `infrastructure` module requires Go 1.27.3+; the runtime stays on Go 1.25.
 
-See [Reusable AWS feature](docs/design/reusable-feature.md) for public runtime
+See [Reusable AWS feature](docs/design/aws/reusable-feature.md) for public runtime
 adapters, worker integration, permissions and migration.
 
 ## Isolated test host
 
-The [test-host guide](docs/design/test-host.md) covers an isolated Lambda stack
+The [test-host guide](docs/design/aws/test-host.md) covers an isolated Lambda stack
 for operator testing and an authenticated mobile demo API. The deployment wizard
 sets up an HTTPS hostname per environment. Applications that embed email
 verification continue importing the public library.
@@ -91,6 +92,6 @@ The wizard remembers its local port across launches. Run the same command again 
 
 Choose a deployment, configure its domain and deploy the shared index before
 adding a test environment. Existing `test-*` stacks use the
-[legacy checkout instructions](docs/design/deployment-wizard.md#existing-test-stacks). See the
-[deployment wizard guide](docs/design/deployment-wizard.md) for SSO, S3 state,
+[legacy checkout instructions](docs/design/deployment/deployment-wizard.md#existing-test-stacks). See the
+[deployment wizard guide](docs/design/deployment/deployment-wizard.md) for SSO, S3 state,
 saved settings, previews, reports and manual GitHub Actions setup.

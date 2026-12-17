@@ -1,6 +1,6 @@
 # Signing and key distribution
 
-[Design overview](../../verification-only-plan.md)
+[Design index](../README.md)
 
 The demo implements ES256 with [KMS signing](../../../adapters/kmssigner) and
 [direct public-key retrieval](../../../adapters/kmstrust). Published key sets,
@@ -103,7 +103,7 @@ the same trusted set through deployment-managed configuration when composed.
 Consumers must configure the trusted issuer and key source independently.
 An incoming assertion may select a known key with `kid`; it must not introduce
 a trusted key or arbitrary key-fetch URL. Protect publication permissions and use
-HTTPS for the endpoint. Apply the cache policy below.
+HTTPS for the endpoint. See the [cache policy](../operations/cache-and-alerts.md).
 
 ## Design diagram
 
@@ -119,3 +119,33 @@ flowchart TD
  A --> H
  S["Authoritative key status"] --> H
 ```
+
+## Host validation and storage boundary
+
+The [demo acceptance adapter](../../../internal/testhost/aws.go) loads the configured
+KMS key directly. The diagram below describes the **planned production trust
+distribution** for hosts that need published key history. The demo provisions
+neither a key archive nor a JWKS endpoint.
+
+```mermaid
+flowchart TD
+ subgraph Publisher["Verifier and publishing infrastructure"]
+ S["Current S3 key-status document"]
+ E["HTTPS status endpoint"]
+ S --> E
+ end
+ subgraph Host["Host runtime"]
+ V["Validation library"]
+ I["CommitTrust via storage.Store"]
+ D["DynamoDB adapter"]
+ C["In-memory key and status cache"]
+ V --> I
+ I --> D
+ V <--> C
+ end
+ S -->|AWS SDK| V
+ E -->|HTTPS| V
+ D <--> T["Host-owned durable trust checkpoint"]
+```
+
+The store interface and adapter run inside the host. The verifier service has no access to the host database. The checkpoint is not a copy of the public-key archive.

@@ -1,6 +1,6 @@
 # Rotation and publication
 
-[Design overview](../../verification-only-plan.md)
+[Design index](../README.md)
 
 The [demo trust adapter](../../../adapters/kmstrust/trust.go) measures the
 signing window from KMS key creation, then allows `key_overlap_seconds`

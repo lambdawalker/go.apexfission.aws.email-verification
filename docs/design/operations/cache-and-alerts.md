@@ -1,6 +1,6 @@
 # Cache policy and operational alerts
 
-[Design overview](../../verification-only-plan.md)
+[Design index](../README.md)
 
 This is the production operations plan. The demo has per-function CloudWatch
 logs and loads trust directly from KMS on delivery. It does not deploy an

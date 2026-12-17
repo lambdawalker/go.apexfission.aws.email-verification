@@ -1,11 +1,11 @@
 # Assertions and acceptance timing
 
-[Design overview](../verification-only-plan.md)
+[Design index](../README.md)
 
 ## Assertion schema, signing, and trusted keys
 
-[SignAssertion and ValidateAssertion](../../assertion.go) implement this profile.
-The timing settings use the JSON names in [config.Config](../../config/config.go).
+[SignAssertion and ValidateAssertion](../../../assertion.go) implement this profile.
+The timing settings use the JSON names in [config.Config](../../../config/config.go).
 
 ### Format and initial schema
 

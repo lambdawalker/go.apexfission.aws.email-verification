@@ -1,7 +1,7 @@
 # Implementation status
 
 The repository includes the Go library, reusable AWS components and a deployable
-[test host](design/architecture.md#aws-test-host). This page describes source
+[test host](design/aws/topology.md#aws-test-host). This page describes source
 capabilities. Check the deployment report for a particular environment.
 
 ## Implemented
@@ -102,7 +102,7 @@ flowchart TD
 
 ## Composer integration
 
-[Composer integration](design/composer-integration.md) adds a versioned feature
+[Composer integration](design/aws/composer-integration.md) adds a versioned feature
 contract, validated configuration inventory, isolated Pulumi module, ownership
 labels and native composition tests. Host storage and API runtime remain
 parent-owned; the optional reusable component supplies email, signing and cleanup
@@ -110,7 +110,7 @@ workers. A public helper deploys the application-owned acceptance adapter.
 
 ## Isolated test host
 
-[Test-host implementation](design/test-host.md) wires SES, independent resumable
+[Test-host implementation](design/aws/test-host.md) wires SES, independent resumable
 workers, pinned KMS trust and durable acceptance into a separate deployable test
 stack through the public AWS runtime. Start, confirm, status, email, signing,
 cleanup and acceptance each have a dedicated Lambda.
@@ -125,4 +125,4 @@ The demo now consumes public AWS adapters, the `worker` package and
 run as separate Lambdas with distinct roles, logs and fixed handlers. The API
 roles have no SES, KMS or scan grants; status has no write or secret access.
 Existing API and worker compute is adopted as start and email, while managed
-secret/key material keeps its identity. See [integration and migration](design/reusable-feature.md).
+secret/key material keeps its identity. See [integration and migration](design/aws/reusable-feature.md).
