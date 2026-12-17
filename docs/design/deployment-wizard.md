@@ -49,6 +49,21 @@ Composer derives the slug from the deployment name. Each environment exports
 `deploymentIdentity` so a different project cannot silently adopt its stack.
 Remove environments before tearing down their shared index.
 
+### Project policies in the wizard
+
+The test host's [deploy.json](../../deploy.json) sets the effective policies
+for both the shared index and the environment stacks.
+
+| Policy | Effective value | Where to see it |
+| --- | --- | --- |
+| `DeploymentDomain` | Required for the sender address and API hostnames | **Settings → Domain → Edit domain settings** shows **Enable custom domain** checked and read-only. Edit the provider, base domain, and zone in the same form. |
+| `EnvironmentHostnames` | On | **Domain** shows the stack hostname and **Primary environment**. Environment hostnames use `<environment>.<base-domain>` and the selected primary also serves the base domain. |
+| `AllowProduction` | Off by default | **New Environment** accepts nonproduction names. The wizard reports the restriction if you submit `prod` or `production`. |
+| `GitHub.Prompt` | Off by default | Use **Actions → Configure GitHub deployment** once the index is ready. |
+
+Some project policies still need an effective-value indicator in the browser.
+[Composer visibility audit](https://github.com/lambdawalker/go.infra.composer/blob/a7d7c3184b0795422798044f835c5393f58bcec2/deploycli/docs/wizard-option-visibility-audit.md)
+
 ### Named GitHub Actions
 
 Use GitHub setup in the wizard to reconcile the protected environment and
