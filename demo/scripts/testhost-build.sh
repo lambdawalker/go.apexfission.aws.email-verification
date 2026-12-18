@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Package the demo handler as build/testhost.zip for the manual Pulumi helper.
+# Lambda expects an executable Linux ARM64 bootstrap at the archive root.
+
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"

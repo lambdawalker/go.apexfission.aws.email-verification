@@ -1,4 +1,6 @@
-// Command testhost supplies demo policy to the public seven-mode handler.
+// Command testhost starts the demo Lambda with the demo access policy. All
+// seven functions share this executable. Each function selects its own task
+// through VERIFICATION_MODE.
 package main
 
 import (

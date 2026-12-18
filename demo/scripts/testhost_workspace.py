@@ -1,4 +1,8 @@
-"""Prepare a fresh CI runner, or explicitly select the old test-* manifest."""
+"""Prepare deployment settings for a legacy checkout or a fresh CI runner.
+
+Legacy mode rewrites the local deployment manifest. Named CI mode restores the
+shared domain and index records without copying a workstation vault.
+"""
 
 import argparse
 import json

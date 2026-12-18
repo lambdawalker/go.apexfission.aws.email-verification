@@ -1,3 +1,7 @@
+// Pulumi mocks check that each Lambda has a distinct task and execution role.
+// The tests also check task permissions and adoption of existing function
+// identities.
+
 package teststack
 
 import (

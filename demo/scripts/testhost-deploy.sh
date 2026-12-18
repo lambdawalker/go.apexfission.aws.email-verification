@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Preview or update a dedicated test-* stack on the selected Pulumi backend.
+# This manual helper validates the policy and builds the handler before
+# configuring the stack. The default action is preview.
+
 set -euo pipefail
 if [ "$#" -lt 4 ] || [ "$#" -gt 5 ]; then
   echo 'usage: testhost-deploy.sh test-STACK AWS_REGION DOMAIN SENDER [preview|up]' >&2

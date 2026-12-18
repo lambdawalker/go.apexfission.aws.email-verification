@@ -1,5 +1,8 @@
 # Email verification demo
 
+Start here to find the demo code, run a verification offline or reopen an
+existing AWS stack.
+
 The demo is a consumer of the [verification library](../README.md) and its
 [Complete API](../docs/design/aws/complete-api.md). Start with
 [Deploy](infrastructure/internal/teststack/stack.go) to see how the application
@@ -18,6 +21,14 @@ declares `testhost.app` and connects it to the verification feature.
 The [public handler](../verificationapi) and [Pulumi constructors](../infrastructure)
 implement all seven Lambda roles. The demo supplies its gateway, host table
 and access policy. It accepts verified evidence without creating accounts.
+
+## Files that require a strict format
+
+| File | Purpose |
+| --- | --- |
+| [scripts/legacy-testhost.json](scripts/legacy-testhost.json) | Supplies the older discovery project, DNS inputs and sender template that the workspace helper merges into the root manifest in legacy mode. |
+| [infrastructure/go.sum](infrastructure/go.sum) | Records Go dependency checksums for the demo Pulumi programs and discovery builder. |
+| [tools/deploy/go.sum](tools/deploy/go.sum) | Records Go dependency checksums for the deployment CLI and report tests. |
 
 ## Run from the repository root
 

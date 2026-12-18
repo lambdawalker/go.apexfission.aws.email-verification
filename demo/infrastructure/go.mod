@@ -1,3 +1,6 @@
+// The demo Pulumi programs use the local verifier and infrastructure modules.
+// The replacements below let previews and tests exercise the current checkout.
+
 module github.com/lambdawalker/go.apexfission.aws.email-verification/demo/infrastructure
 
 go 1.27.3

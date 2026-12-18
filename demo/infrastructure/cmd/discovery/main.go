@@ -1,3 +1,6 @@
+// Command discovery deploys the legacy environment directory on the shared
+// stack. It exports the endpoint, execution ARN and region used by demo
+// deployments.
 package main
 
 import (

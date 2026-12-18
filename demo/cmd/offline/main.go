@@ -1,4 +1,6 @@
-// Demo uses ephemeral keys and memory storage. It performs no AWS calls.
+// Command offline runs verification from request through host acceptance. It
+// captures the code in memory and signs with an ephemeral key, so it needs no
+// AWS credentials or live mailbox.
 package main
 
 import (

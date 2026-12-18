@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""IAM-only operator client. Secret A stays in a private local session file."""
+"""Invoke the demo Lambdas directly with IAM credentials.
+
+Keep secret A and the original authorization in a private local session so
+retries can resume the same verification.
+"""
+
 import argparse
 import base64
 from datetime import datetime, timezone

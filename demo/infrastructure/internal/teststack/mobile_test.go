@@ -1,3 +1,7 @@
+// These tests exercise mobile authentication, domain validation and DNS zone
+// selection. They cover both the environment hostname and the optional primary
+// hostname.
+
 package teststack
 
 import (

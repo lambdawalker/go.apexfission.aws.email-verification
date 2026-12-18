@@ -1,4 +1,7 @@
-// Package teststack provisions only the isolated repository test host.
+// Package teststack composes the demo application with the reusable
+// verification feature. Deploy declares both components and binds their
+// contract. The host factory supplies the records table and optional mobile
+// gateway to the Complete API.
 package teststack
 
 import (

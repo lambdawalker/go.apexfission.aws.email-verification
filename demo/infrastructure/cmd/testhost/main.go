@@ -1,3 +1,6 @@
+// Command testhost reads Pulumi configuration for one demo environment. It
+// loads the verification policy and resolves mobile DNS settings before handing
+// the deployment to teststack.
 package main
 
 import (

@@ -1,3 +1,7 @@
+// These tests inspect the resources registered by the demo stack through Pulumi
+// mocks. They check wiring, policy validation, component parents and aliases
+// that preserve existing resources during migrations.
+
 package teststack
 
 import (
