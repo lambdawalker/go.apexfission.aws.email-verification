@@ -5,10 +5,10 @@
   "Repository": "lambdawalker/go.apexfission.aws.email-verification",
   "Feature": "host-app",
   "PulumiProject": "email-verification-testhost",
-  "PulumiDir": "infrastructure/cmd/testhost",
+  "PulumiDir": "demo/infrastructure/cmd/testhost",
   "StackPrefix": "test-",
   "BucketPrefix": "testhost-state",
-  "BuildPackage": "./cmd/testhost",
+  "BuildPackage": "./demo/cmd/testhost",
   "BuildDir": "dist/testhost",
   "Outputs": [
     "testHostTable",

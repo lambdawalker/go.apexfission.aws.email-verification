@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 mkdir -p build/testhost
-GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -o build/testhost/bootstrap ./cmd/testhost
-python3 - <<'PY'
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -o build/testhost/bootstrap ./demo/cmd/testhost
+uv run python - <<'PY'
 from pathlib import Path
 import zipfile
 binary=Path('build/testhost/bootstrap')

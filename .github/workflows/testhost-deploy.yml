@@ -50,6 +50,7 @@ jobs:
       PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-go@v5
         with:
           go-version: 1.27.3
@@ -76,11 +77,11 @@ jobs:
             test -z "$BENCH_INDEX_RECORD"
             test -z "$BENCH_DOMAIN_RECORD"
             if [[ "$ACTION" != status ]]; then test -n "$DNS_PROVIDER"; fi
-            python3 scripts/testhost_workspace.py legacy
+            uv run demo/scripts/testhost_workspace.py legacy
           else
             test -n "$BENCH_INDEX_RECORD"
             test -n "$BENCH_DOMAIN_RECORD"
-            python3 scripts/testhost_workspace.py named-ci
+            uv run demo/scripts/testhost_workspace.py named-ci
           fi
       - uses: aws-actions/configure-aws-credentials@v5
         with:

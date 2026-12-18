@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/config"
-	"github.com/lambdawalker/go.apexfission.aws.email-verification/infrastructure/internal/teststack"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/demo/infrastructure/internal/teststack"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	pc "github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )

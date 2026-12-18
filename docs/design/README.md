@@ -18,8 +18,8 @@ environment, open the [AWS topology](aws/topology.md) or the
 ## AWS and deployment
 
 - **Inspect a deployment** — [Pulumi groups](aws/topology.md#pulumi-ownership) · [Existing stack migration](aws/reusable-feature.md#existing-demo-migration)
-- **Deploy the demo** — [Wizard setup](deployment/deployment-wizard.md) · [Environment discovery](deployment/test-host-discovery.md)
-- **Run a test** — [Android requests and operator client](aws/test-host.md) · [Lambda names by phase](aws/verification-sequence.md#lambda-functions-by-phase)
+- **Deploy the demo** — [Wizard setup](../../demo/docs/deployment-wizard.md) · [Environment discovery](../../demo/docs/test-host-discovery.md)
+- **Run a test** — [Android requests and operator client](../../demo/docs/test-host.md) · [Lambda names by phase](aws/verification-sequence.md#lambda-functions-by-phase)
 - **Embed the feature** — [Complete API](aws/complete-api.md) · [Composer integration](aws/composer-integration.md) · [Worker responsibilities and permissions](aws/reusable-feature.md)
 
 ## Security and key management

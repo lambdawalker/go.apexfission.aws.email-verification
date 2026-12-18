@@ -23,7 +23,7 @@ separate design option.
 ## Required timing validation
 
 [Configuration](../../config/config.go) supplies defaults, checks JSON overrides
-and validates timing relationships. The [Pulumi entry point](../../infrastructure/cmd/testhost/main.go)
+and validates timing relationships. The [Pulumi entry point](../../demo/infrastructure/cmd/testhost/main.go)
 loads `policyJSON` before deploying the application. Runtime constructors also
 validate policy. Each transaction snapshots its policy. See [retry and retention](flow/retry-retention-validation.md)
 for safe cleanup and the difference between proof removal and record deletion.

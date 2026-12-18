@@ -7,26 +7,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-go@v5
         with:
-          go-version-file: tools/deploy/go.mod
+          go-version-file: demo/tools/deploy/go.mod
       - run: go vet ./...
       - run: go test -race ./...
       - run: bash scripts/preflight.sh config/examples/default.json
       - run: bash scripts/preflight_test.sh
-      - run: go run ./cmd/demo
+      - run: go run ./demo/cmd/offline
 
       - run: go run ./examples/composed
-      - run: bash scripts/testhost-import-test.sh
+      - run: bash demo/scripts/testhost-import-test.sh
       - run: go test -race ./...
-        working-directory: tools/deploy
+        working-directory: demo/tools/deploy
       - run: ./deploy.sh --action build
-      - run: python3 scripts/testhost-client.py --help
-      - run: python3 -m unittest discover -s scripts -p '*_test.py'
+      - run: uv run demo/scripts/testhost-client.py --help
+      - run: uv run python -m unittest discover -s demo/scripts -p '*_test.py'
   infrastructure:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: actions/setup-go@v5
         with:
           go-version-file: infrastructure/go.mod
@@ -35,4 +37,8 @@ jobs:
         working-directory: infrastructure
       - run: go test -race ./...
         working-directory: infrastructure
-      - run: bash scripts/build-discovery.sh
+      - run: go vet ./...
+        working-directory: demo/infrastructure
+      - run: go test -race ./...
+        working-directory: demo/infrastructure
+      - run: bash demo/scripts/build-discovery.sh

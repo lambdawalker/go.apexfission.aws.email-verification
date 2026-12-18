@@ -3,7 +3,7 @@
 [Design index](../README.md) · [Initiation](initiation.md)
 
 [Service.Confirm](../../../core.go) accepts A plus exactly one of B or C.
-The [demo API](../aws/test-host.md#connect-an-android-demo) takes `operation`, `secret`
+The [demo API](../../../demo/docs/test-host.md#connect-an-android-demo) takes `operation`, `secret`
 and `code`. Its host looks up the transaction ID. The diagram below shows
 the library boundary including the optional link path.
 

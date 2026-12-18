@@ -1,15 +1,15 @@
 # Isolated test host
 
-[Design index](../README.md)
+[Design index](../../docs/design/README.md)
 
 The repository now contains an executable host for testing the same public Go
 library and Composer feature in a dedicated AWS stack. It is an operator tool,
 not a public signup application. Other applications import the public library;
-Go prevents unrelated modules from importing `internal/testhost` or
-`infrastructure/internal/teststack`. The `cmd/testhost` packages are executables.
+Go prevents unrelated modules from importing `demo/internal/testhost` or
+`demo/infrastructure/internal/teststack`. The Lambda and Pulumi [entry points](../README.md) are separate executables.
 The source remains visible in the repository.
 
-[AWS request and worker diagrams](topology.md#aws-test-host) · [Deployment wizard](../deployment/deployment-wizard.md)
+[AWS request and worker diagrams](../../docs/design/aws/topology.md#aws-test-host) · [Deployment wizard](deployment-wizard.md)
 
 ## Stack boundary
 
@@ -29,8 +29,8 @@ The source remains visible in the repository.
 The reusable feature's three workers live under `email-verification` →
 `verification.runtime`. Start, Confirm and Status live under `verification.api`.
 Acceptance lives under `verification.acceptance`. The demo supplies
-[application policy](../../../internal/testhost/policy.go) to the [complete API](complete-api.md).
-See the [responsibility and permission table](reusable-feature.md#ownership-and-permissions).
+[application policy](../internal/testhost/policy.go) to the [complete API](../../docs/design/aws/complete-api.md).
+See the [responsibility and permission table](../../docs/design/aws/reusable-feature.md#ownership-and-permissions).
 
 The host ID and audience are `<Pulumi project>-<stack>`. The issuer is
 `urn:email-verification:test:<host ID>`. Each start request
@@ -43,7 +43,7 @@ business-work marker, and this host creates no account.
 
 ## Build and deploy
 
-Prefer the root `deploy.sh` / `deploy.bat` [guided wizard](../deployment/deployment-wizard.md).
+Prefer the root `deploy.sh` / `deploy.bat` [guided wizard](deployment-wizard.md).
 The explicit commands below remain the low-level helper for an already selected
 Pulumi backend; do not switch backends when moving an existing stack to the wizard.
 
@@ -57,9 +57,9 @@ From the repository root:
 ```sh
 export AWS_PROFILE=my-test-profile
 export AWS_REGION=us-east-1
-bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com preview
+bash demo/scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com preview
 # Review the preview, then create the same isolated stack:
-bash scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com up
+bash demo/scripts/testhost-deploy.sh test-email us-east-1 example.test sender@example.com up
 ```
 
 The helper builds a Linux ARM64 bootstrap ZIP, selects/creates a `test-*` stack,
@@ -83,10 +83,10 @@ a pending verification: those keys are needed to recover queued mail/proofs.
 Export the function names for the operator client:
 
 ```sh
-cd infrastructure/cmd/testhost
-mkdir -p ../../../.testhost
-pulumi stack output --json > ../../../.testhost/outputs.json
-cd ../../..
+cd demo/infrastructure/cmd/testhost
+mkdir -p ../../../../.testhost
+pulumi stack output --json > ../../../../.testhost/outputs.json
+cd ../../../..
 ```
 
 The operator needs `lambda:InvokeFunction` for the exported
@@ -96,7 +96,7 @@ AWS credentials and region come from the normal AWS CLI profile/environment.
 
 ## Connect an Android demo
 
-For [named deployments](../deployment/deployment-wizard.md#named-deployments), read
+For [named deployments](deployment-wizard.md#named-deployments), read
 `testHostMobileURL` or use the shared directory. The API origin is
 `https://<environment>.<domain>`. The optional primary environment also exports
 `testHostMobilePrimaryURL` for `https://<domain>`. Both URLs share the same
@@ -142,7 +142,7 @@ Invite testers in the selected environment's Cognito pool. The demo uses a
 Cognito **access token** in the authorization header. Testers enter the recipient address in the demo. Use a mailbox you can access to read the code.
 
 For environment selection in the demo, deploy the
-[shared discovery directory](../deployment/test-host-discovery.md). Manual configuration
+[shared discovery directory](test-host-discovery.md). Manual configuration
 continues to use the same Pulumi outputs.
 
 Send JSON with `Content-Type: application/json` and
@@ -167,14 +167,14 @@ such as `expired` or `attempts_exhausted`.
 Use the exported outputs file so each action invokes its dedicated Lambda:
 
 ```sh
-uv run scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
-uv run scripts/testhost-client.py email --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py start --outputs .testhost/outputs.json --email tester@example.com
+uv run demo/scripts/testhost-client.py email --outputs .testhost/outputs.json
 # Read the email. The code is prompted without echoing it:
-uv run scripts/testhost-client.py confirm --outputs .testhost/outputs.json
-uv run scripts/testhost-client.py signing --outputs .testhost/outputs.json
-uv run scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
-uv run scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
-uv run scripts/testhost-client.py status --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py confirm --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py signing --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py acceptance --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py cleanup --outputs .testhost/outputs.json
+uv run demo/scripts/testhost-client.py status --outputs .testhost/outputs.json
 ```
 
 Manual invocations accelerate the test; independent minute schedules also advance
@@ -235,7 +235,7 @@ sequenceDiagram
   purged by the worker; operational tombstone cleanup and uncertain-outcome
   investigation are still separate production work. Host acceptance remains stored.
 - The tables, signing key and proof secret are protected during deployment.
-  [Remove this environment](../deployment/test-host-discovery.md#publish-test-hosts) clears
+  [Remove this environment](test-host-discovery.md#publish-test-hosts) clears
   that protection after the typed confirmation and destroys the managed
   resources. AWS schedules Secrets Manager and KMS deletion according to their
   configured recovery and deletion windows.
@@ -246,12 +246,12 @@ Root tests exercise start/retry, changed bindings, missing records, proof A,
 per-request recipient binding, email, signing and acceptance across host recreation.
 AWS adapter tests use SDK fakes. Native Pulumi mocks check separate tables, native
 key bindings, secret marking, scoped IAM, scheduled work, per-environment DNS,
-and JWT authorization on the mobile routes. `scripts/testhost-import-test.sh` compiles an external module and verifies
+and JWT authorization on the mobile routes. `demo/scripts/testhost-import-test.sh` compiles an external module and verifies
 that Go refuses its import of the internal host. CI also builds the deployable ZIP.
 These checks are local/mocked; actual SES delivery and AWS permissions require a
 live run in your selected test account.
 
 ## Reusable runtime boundary
 
-See [Reusable AWS feature](reusable-feature.md) for seven-function
+See [Reusable AWS feature](../../docs/design/aws/reusable-feature.md) for seven-function
 deployment, resource adoption aliases, consumer examples and limitations.
