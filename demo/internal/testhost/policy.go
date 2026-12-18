@@ -1,4 +1,6 @@
-// Package testhost supplies the isolated demo's access policy.
+// Package testhost defines access for invited Cognito testers and IAM
+// operators. The demo accepts verification evidence without running an account
+// action.
 package testhost
 
 import (
@@ -7,8 +9,7 @@ import (
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/verificationapi"
 )
 
-// The demo permits invited Cognito testers and IAM operators. It performs
-// no account action after durable host acceptance.
+// Hooks enables direct IAM invocation alongside authenticated mobile requests.
 func Hooks() verificationapi.Hooks {
 	return verificationapi.Hooks{AllowDirect: true, Authorize: func(context.Context, verificationapi.Access) error { return nil }}
 }

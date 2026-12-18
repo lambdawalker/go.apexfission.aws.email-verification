@@ -1,3 +1,7 @@
+// This test follows the demo component hierarchy from Pulumi state and preview
+// events into the standalone HTML report. It checks that moving a resource
+// under the feature leaves one entry with the correct parent.
+
 package deploy_test
 
 import (

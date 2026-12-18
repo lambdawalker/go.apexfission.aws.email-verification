@@ -1,3 +1,9 @@
+"""Test deployment workspace setup in temporary directories.
+
+Check the demo entry points, sender defaults and legacy manifest. Verify that
+CI rejects mismatched deployment records before writing the workspace.
+"""
+
 import json
 from pathlib import Path
 import shutil

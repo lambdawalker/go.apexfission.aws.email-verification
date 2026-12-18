@@ -1,5 +1,8 @@
 # Isolated test host
 
+Use this guide to send a verification code, confirm it and check acceptance
+through the IAM operator client or the authenticated mobile API.
+
 [Design index](../../docs/design/README.md)
 
 The repository now contains an executable host for testing the same public Go

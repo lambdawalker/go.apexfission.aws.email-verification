@@ -1,3 +1,6 @@
+// These tests check which mobile DNS provider wins when wizard settings,
+// explicit overrides and legacy stack values coexist.
+
 package main
 
 import "testing"

@@ -1,3 +1,6 @@
+# Pulumi project shared by the demo environment stacks. Keep the project name
+# stable so existing stacks retain their resource identities.
+
 name: email-verification-testhost
 runtime: go
 description: Isolated email verification test host with an authenticated mobile demo API.

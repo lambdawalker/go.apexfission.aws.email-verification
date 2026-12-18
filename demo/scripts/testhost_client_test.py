@@ -1,4 +1,9 @@
-"""The operator client must route each operation without changing its authorization."""
+"""Check operator routing and session safety.
+
+Exercise retries, legacy sessions and worker ticks. Reject changed recipients,
+mismatched deployments and insecure session permissions.
+"""
+
 import contextlib
 import importlib.util
 import io

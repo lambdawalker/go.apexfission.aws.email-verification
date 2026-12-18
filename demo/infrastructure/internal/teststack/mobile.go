@@ -1,3 +1,7 @@
+// The mobile demo uses a Cognito user pool and public app client to
+// authenticate testers. This file provisions the HTTP API, stage and JWT
+// authorizer that the verification feature uses for its routes.
+
 package teststack
 
 import (

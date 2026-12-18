@@ -1,5 +1,8 @@
 # Test-host deployment wizard
 
+Use the wizard to configure AWS access, deploy the shared index and manage the
+demo environments that publish to it.
+
 [Design index](../../docs/design/README.md)
 
 Upgrading an existing checkout? Check [local stack settings](../README.md#existing-checkouts) before opening the wizard.

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Build an external Go consumer in a temporary module. Check that the demo
+# policy stays private and that the public handler and workers work
+# independently.
+
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 dir=$(mktemp -d)

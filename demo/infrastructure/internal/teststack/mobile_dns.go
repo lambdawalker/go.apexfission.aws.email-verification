@@ -1,3 +1,7 @@
+// The mobile API needs a validated ACM certificate and a DNS record for each
+// hostname. These helpers connect the API Gateway domain to its stage and
+// publish records through Route 53 or Cloudflare.
+
 package teststack
 
 import (

@@ -1,3 +1,7 @@
+// This module pins the Infra Composer CLI used by the root deployment
+// launchers. Its reporting tests use the same dependency versions as the
+// wizard.
+
 module github.com/lambdawalker/go.apexfission.aws.email-verification/demo/tools/deploy
 
 go 1.27.3

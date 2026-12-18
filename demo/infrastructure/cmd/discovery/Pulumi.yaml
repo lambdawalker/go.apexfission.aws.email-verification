@@ -1,3 +1,6 @@
+# Pulumi project for the legacy shared discovery stack. Named deployments use
+# the standard index supplied by Infra Composer.
+
 name: email-verification-discovery
 runtime: go
 description: Shared environment directory for the email verification demo.

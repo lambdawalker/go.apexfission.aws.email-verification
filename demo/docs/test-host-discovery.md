@@ -1,5 +1,8 @@
 # Deploy demo environment discovery
 
+Find the directory URL for a named deployment or set up the shared discovery
+stack for an older test environment.
+
 [Design index](../../docs/design/README.md)
 
 Named deployments use the [required standard index](deployment-wizard.md#named-deployments).

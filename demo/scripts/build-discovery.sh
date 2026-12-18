@@ -1,4 +1,7 @@
 #!/usr/bin/env sh
+# Build the legacy discovery Lambda for Linux ARM64 and print the path to
+# dist/discovery/index.zip for the shared Pulumi stack.
+
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
