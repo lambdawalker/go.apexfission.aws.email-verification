@@ -1,4 +1,4 @@
-module github.com/lambdawalker/go.apexfission.aws.email-verification/tools/deploy
+module github.com/lambdawalker/go.apexfission.aws.email-verification/demo/tools/deploy
 
 go 1.27.3
 

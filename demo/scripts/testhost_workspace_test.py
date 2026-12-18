@@ -14,14 +14,28 @@ class WorkspaceTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.home = self.root / "home"
         self.home.mkdir()
-        (self.root / "scripts").mkdir()
-        for path in ("deploy.json", "scripts/legacy-testhost.json"):
-            shutil.copy(Path(__file__).resolve().parents[1] / path, self.root / path)
+        (self.root / "demo/scripts").mkdir(parents=True)
+        for path in ("deploy.json", "demo/scripts/legacy-testhost.json"):
+            shutil.copy(Path(__file__).resolve().parents[2] / path, self.root / path)
         self.env = dict(PROJECT="demo-lion", BENCH_ACCOUNT="123456789012",
                         BENCH_DOMAIN_RECORD=json.dumps(dict(Version=1, Domain="example.test", Provider="route53")),
                         BENCH_INDEX_RECORD=json.dumps(dict(Deployment="demo-lion", Account="123456789012",
                                                            PulumiProject="email-verification-discovery",
                                                            URL="https://index.example.test", AppliedAt="2026-12-01T00:00:00Z")))
+
+    def test_demo_entry_points(self):
+        repo = Path(__file__).resolve().parents[2]
+        spec = json.loads((self.root / "deploy.json").read_text())
+        self.assertEqual(spec["BuildPackage"], "./demo/cmd/testhost")
+        self.assertTrue((repo / spec["BuildPackage"] / "main.go").is_file())
+        select_legacy(self.root)
+        legacy = json.loads((self.root / "deploy.json").read_text())
+        for project in (spec, legacy["DiscoveryStack"]):
+            directory = repo / project["PulumiDir"]
+            self.assertTrue(directory.resolve().is_relative_to(repo / "demo"))
+            self.assertTrue((directory / "main.go").is_file())
+            self.assertIn("name: " + project["PulumiProject"],
+                          (directory / "Pulumi.yaml").read_text().splitlines())
 
     def test_named_sender_uses_shared_domain(self):
         spec = json.loads((self.root / "deploy.json").read_text())
@@ -58,5 +72,5 @@ class WorkspaceTest(unittest.TestCase):
         spec = json.loads((self.root / "deploy.json").read_text())
         self.assertNotIn("DeploymentRegistry", spec)
         self.assertNotIn("StandardIndex", spec)
-        self.assertEqual(spec["DiscoveryStack"]["PulumiDir"], "infrastructure/cmd/discovery")
+        self.assertEqual(spec["DiscoveryStack"]["PulumiDir"], "demo/infrastructure/cmd/discovery")
         self.assertEqual([item["Name"] for item in spec["Inputs"]], ["Domain", "Sender", "DNSProvider"])

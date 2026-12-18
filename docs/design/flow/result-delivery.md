@@ -77,7 +77,7 @@ before clearing the marker.
 | Callback succeeds but the marker write fails | Reread the marker. If still pending, the callback can run again. |
 | Marker cleared but acknowledgment missing | Skip the callback and retry acknowledgment. |
 
-The [demo policy](../../../internal/testhost/policy.go) installs no callback.
+The [demo policy](../../../demo/internal/testhost/policy.go) installs no callback.
 Acknowledgment there confirms durable acceptance. It leaves `WorkPending`
 set and creates no account.
 
@@ -157,7 +157,7 @@ Keep these milestones distinct:
 | Operation complete | The host action finished and its outcome was recorded. |
 
 The host reports action failure or pending work accurately even after accepting
-verification. Do not expose assertions in result URLs or logs. The [demo polls Status](../aws/test-host.md#connect-an-android-demo). Other hosts
+verification. Do not expose assertions in result URLs or logs. The [demo polls Status](../../../demo/docs/test-host.md#connect-an-android-demo). Other hosts
 choose their own client transport.
 
 ## Acceptance scenarios

@@ -2,7 +2,7 @@
 
 [Design index](../README.md)
 
-The [named deployment](../deployment/deployment-wizard.md#named-deployments) has a shared
+The [named deployment](../../../demo/docs/deployment-wizard.md#named-deployments) has a shared
 discovery stack and one application stack per environment. The directory returns
 the API origin and Cognito settings. Verification traffic goes directly to that
 environment. The shared index never receives the address, code or assertion.
@@ -59,7 +59,7 @@ regional certificate. The optional primary hostname maps to the same API stage.
 Start stores the encrypted mail job in the transactions table. Status reads both tables.
 Each route under `/v1/verification/` has its own Lambda integration and invoke
 permission. The [mobile adapter](../../../verificationapi/mobile.go) scopes the
-operation to the Cognito subject. The [operator client](test-host.md#run-an-email-verification)
+operation to the Cognito subject. The [operator client](../../../demo/docs/test-host.md#run-an-email-verification)
 uses IAM to invoke functions directly in a separate operation namespace.
 
 ## Background work
@@ -102,5 +102,5 @@ All seven environment functions use the same ZIP with a fixed mode, separate IAM
 CloudWatch log groups. API logs have seven-day retention and scheduled task
 logs have fourteen days. The S3 state backend belongs to deployment tooling.
 See [permissions by function](reusable-feature.md#ownership-and-permissions),
-[stack composition](../../../infrastructure/internal/teststack/stack.go),
+[stack composition](../../../demo/infrastructure/internal/teststack/stack.go),
 [complete API](../../../infrastructure/complete.go), [runtime policies](../../../infrastructure/runtime.go) and [schedules](../../../infrastructure/tasks.go).

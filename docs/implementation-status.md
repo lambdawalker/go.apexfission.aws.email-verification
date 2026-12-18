@@ -113,7 +113,7 @@ with bounded delivery retries. The demo leaves the work marker set.
 
 ## Isolated test host
 
-[Test-host implementation](design/aws/test-host.md) wires SES, independent resumable
+[Test-host implementation](../demo/docs/test-host.md) wires SES, independent resumable
 workers, pinned KMS trust and durable acceptance into a separate deployable test
 stack through the public AWS runtime. Start, confirm, status, email, signing,
 cleanup and acceptance each have a dedicated Lambda.

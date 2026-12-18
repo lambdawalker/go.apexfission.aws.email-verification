@@ -5,7 +5,7 @@ import (
 	"log"
 
 	"github.com/aws/aws-lambda-go/lambda"
-	"github.com/lambdawalker/go.apexfission.aws.email-verification/internal/testhost"
+	"github.com/lambdawalker/go.apexfission.aws.email-verification/demo/internal/testhost"
 	"github.com/lambdawalker/go.apexfission.aws.email-verification/verificationapi"
 )
 

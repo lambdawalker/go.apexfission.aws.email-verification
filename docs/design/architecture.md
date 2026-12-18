@@ -91,7 +91,7 @@ sequenceDiagram
 **Confirmed** means the proofs passed. **Ready** means a signed result is
 stored. **Accepted** is a separate host flag. It can become true before the
 verifier records **acknowledged**. A lost response calls for a status check.
-See the [exact request fields](aws/test-host.md#connect-an-android-demo).
+See the [exact request fields](../../demo/docs/test-host.md#connect-an-android-demo).
 
 The library supports A with either link proof B or six-digit code C. The
 [default SES renderer](../../adapters/sesmailer/mailer.go) sends only C and

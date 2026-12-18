@@ -24,7 +24,7 @@ security model and implementation decisions.
 
 ## Deployment guides
 
-Start with the [wizard](design/deployment/deployment-wizard.md) or [operator client](design/aws/test-host.md).
+Start with the [wizard](../demo/docs/deployment-wizard.md) or [operator client](../demo/docs/test-host.md).
 
 ## Separate drafts and references
 

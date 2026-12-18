@@ -16,7 +16,7 @@ def select_legacy(root):
         return
     for key in ("DeploymentRegistry", "DeploymentDomain", "EnvironmentHostnames", "StackIdentity", "StandardIndex"):
         del spec[key]
-    spec.update(json.loads((root / "scripts/legacy-testhost.json").read_text()))
+    spec.update(json.loads((root / "demo/scripts/legacy-testhost.json").read_text()))
     path.write_text(json.dumps(spec, indent=2) + "\n")
 
 
@@ -51,7 +51,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["legacy", "named-ci"])
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     if args.mode == "legacy":
         select_legacy(root)
     elif os.environ.get("GITHUB_ACTIONS") == "true":

@@ -7,12 +7,12 @@ fi
 stack=$1; region=$2; domain=$3; sender=$4; action=${5:-preview}
 case "$stack" in test-*) ;; *) echo 'Use a dedicated test-* stack.' >&2; exit 2;; esac
 case "$action" in preview|up) ;; *) echo 'Choose preview or up.' >&2; exit 2;; esac
-root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 # Validate before stack/config mutation or any cloud deployment.
 go run ./cmd/verify-config config/examples/default.json
-bash scripts/testhost-build.sh
-cd infrastructure/cmd/testhost
+bash demo/scripts/testhost-build.sh
+cd demo/infrastructure/cmd/testhost
 pulumi stack select "$stack" --create
 pulumi config set aws:region "$region"
 pulumi config set domain "$domain"

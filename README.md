@@ -3,7 +3,9 @@
 Go library for host-authorized email verification. The host owns eligibility,
 accounts, sessions and the action authorized by verification evidence.
 
-The library and reusable AWS components ship with an isolated test host.
+The [demo application](demo/README.md) consumes the public Go library and
+[reusable AWS components](infrastructure). Its policy, Pulumi programs,
+operator scripts and deployment guides live under `demo/`.
 Start with the [architecture](docs/design/architecture.md), explore the
 [AWS topology](docs/design/aws/topology.md) or trace a request through the
 [seven Lambdas](docs/design/aws/verification-sequence.md). The [design overview](docs/design/README.md)
@@ -17,7 +19,7 @@ Go 1.25 or newer:
 ```sh
 go test -race ./...
 go vet ./...
-go run ./cmd/demo
+go run ./demo/cmd/offline
 bash scripts/preflight.sh config/examples/default.json
 ```
 
@@ -84,7 +86,7 @@ adapters, worker integration, permissions and migration.
 
 ## Isolated test host
 
-The [test-host guide](docs/design/aws/test-host.md) covers an isolated Lambda stack
+The [test-host guide](demo/docs/test-host.md) covers an isolated Lambda stack
 for operator testing and an authenticated mobile demo API. The deployment wizard
 sets up an HTTPS hostname per environment. Applications that embed email
 verification continue importing the public library.
@@ -96,6 +98,6 @@ The wizard remembers its local port across launches. Run the same command again 
 
 Choose a deployment, configure its domain and deploy the shared index before
 adding a test environment. Existing `test-*` stacks use the
-[legacy checkout instructions](docs/design/deployment/deployment-wizard.md#existing-test-stacks). See the
-[deployment wizard guide](docs/design/deployment/deployment-wizard.md) for SSO, S3 state,
+[legacy checkout instructions](demo/docs/deployment-wizard.md#existing-test-stacks). See the
+[deployment wizard guide](demo/docs/deployment-wizard.md) for SSO, S3 state,
 saved settings, previews, reports and manual GitHub Actions setup.

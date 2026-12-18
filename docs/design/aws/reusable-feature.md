@@ -143,7 +143,7 @@ Supply that archive to `NewRuntime`; build your own host acceptance executable f
 
 ```sh
 go run ./examples/consumer
-bash scripts/testhost-import-test.sh
+bash demo/scripts/testhost-import-test.sh
 ```
 
 The external-module test executes start → email → confirm → sign → accept using
@@ -163,7 +163,7 @@ Before applying an upgrade to an existing environment, review a fresh preview.
 2. Check that the routes and functions are adopted without delete/create
    pairs. Stop and investigate unexpected replacements, especially either
    DynamoDB table, the Secrets Manager secret or the KMS key.
-3. After deployment, use the [operator client](test-host.md#run-an-email-verification)
+3. After deployment, use the [operator client](../../../demo/docs/test-host.md#run-an-email-verification)
    or the authenticated mobile demo to start, confirm and poll a new operation.
    Check both `accepted` and the verifier state.
 

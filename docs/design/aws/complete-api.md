@@ -33,7 +33,7 @@ lambda.Start(handler)
   JWT profile. Return an empty string to reject a token. Keep the identity
   mapping stable across retries and unique across trusted issuers.
 - Direct IAM requests are disabled by default. The demo explicitly enables
-  them for [operators](test-host.md#run-an-email-verification). Restrict
+  them for [operators](../../../demo/docs/test-host.md#run-an-email-verification). Restrict
   `lambda:InvokeFunction` to trusted principals. A direct invoker can construct
   an API Gateway event, including its claims.
 - The optional `recordVerifiedAddress(context.Context, verification.VerifiedResult) error`
@@ -47,8 +47,8 @@ lambda.Start(handler)
   evidence acceptance independently of callback completion.
 
 Build a Linux ARM64 executable named `bootstrap` and zip it at the archive root.
-The same archive runs all seven modes. See the [demo entry point](../../../cmd/testhost/main.go)
-and [external consumer check](../../../scripts/testhost-import-test.sh).
+The same archive runs all seven modes. See the [demo entry point](../../../demo/cmd/testhost/main.go)
+and [external consumer check](../../../demo/scripts/testhost-import-test.sh).
 
 ## Attach to the application's API
 
@@ -82,12 +82,12 @@ application. The feature attaches three JWT-protected POST routes under the
 prefix, each with an integration and a stage- and route-scoped invocation grant.
 Omitting `Gateway` skips route creation. For direct IAM calls, also enable
 `Hooks.AllowDirect` and authorize direct requests explicitly in `Hooks.Authorize`.
-The [request fields](test-host.md#connect-an-android-demo) are unchanged.
+The [request fields](../../../demo/docs/test-host.md#connect-an-android-demo) are unchanged.
 
 Set `HostTable` to a dedicated DynamoDB table with string partition key `pk`
 or omit it to provision a protected, encrypted on-demand table with point-in-time
 recovery. Keep it separate from the verifier table. Use `NewHostTable` with a
-host parent for independent ownership. The [demo stack](../../../infrastructure/internal/teststack/stack.go)
+host parent for independent ownership. The [demo stack](../../../demo/infrastructure/internal/teststack/stack.go)
 uses this option and supplies migration aliases. New apps should omit `Migration`.
 
 The constructor returns each function, IAM role and log group via its task

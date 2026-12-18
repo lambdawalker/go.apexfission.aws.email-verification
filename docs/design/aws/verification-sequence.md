@@ -111,7 +111,7 @@ sequenceDiagram
 The demo preserves historical `testhost` names for migrated resources under
 `verification.api` and `verification.acceptance`. New consumers choose their own prefix.
 Match the phase headings above to these Pulumi logical names in the
-[deployment topology](../deployment/deployment-wizard.md#api-and-worker-resources).
+[deployment topology](../../../demo/docs/deployment-wizard.md#api-and-worker-resources).
 Each Lambda has a dedicated IAM role and CloudWatch log group. For the exact
 permissions, see [ownership and permissions](reusable-feature.md#ownership-and-permissions).
 

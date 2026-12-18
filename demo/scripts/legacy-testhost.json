@@ -1,7 +1,7 @@
 {
   "DefaultProject": "test-host",
   "DiscoveryStack": {
-    "PulumiDir": "infrastructure/cmd/discovery",
+    "PulumiDir": "demo/infrastructure/cmd/discovery",
     "PulumiProject": "email-verification-discovery",
     "Stack": "shared"
   },
